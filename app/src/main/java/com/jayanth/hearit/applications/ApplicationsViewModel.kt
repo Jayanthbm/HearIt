@@ -559,9 +559,25 @@ class ApplicationsViewModel @Inject constructor(
         }
     }
 
-    fun onSetMessagingNoiseRule(oldPhrase: String?, phrase: String, target: MatchTarget = MatchTarget.BOTH) {
+    fun onSetMessagingNoiseRule(
+        oldPhrase: String?,
+        phrase: String,
+        target: MatchTarget = MatchTarget.BOTH,
+        senderPhrase: String? = null,
+        matchBlankSender: Boolean = false,
+    ) {
         updateSelected { settings, packageName ->
-            AppSettingsEditor.setMessagingNoiseRule(settings, packageName, oldPhrase, SyncNoiseRule(phrase, target))
+            AppSettingsEditor.setMessagingNoiseRule(
+                settings,
+                packageName,
+                oldPhrase,
+                SyncNoiseRule(
+                    phrase = phrase,
+                    target = target,
+                    senderPhrase = senderPhrase?.trim()?.takeIf { it.isNotEmpty() },
+                    matchBlankSender = matchBlankSender,
+                ),
+            )
         }
     }
 

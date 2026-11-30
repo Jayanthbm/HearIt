@@ -144,8 +144,10 @@ enum class MatchTarget {
 
 /** One sync / background noise rule matching against body, sender, or both. */
 data class SyncNoiseRule(
-    val phrase: String,
+    val phrase: String = "",
     val target: MatchTarget = MatchTarget.BOTH,
+    val senderPhrase: String? = null,
+    val matchBlankSender: Boolean = false,
 )
 
 /** One spoken replacement for a matched media placeholder or shorthand token. */
@@ -224,6 +226,8 @@ object IntelligencePresets {
         SyncNoiseRule(phrase = "Checking for new messages", target = MatchTarget.BOTH),
         SyncNoiseRule(phrase = "Backup in progress", target = MatchTarget.BOTH),
         SyncNoiseRule(phrase = "Couldn't complete backup", target = MatchTarget.BOTH),
+        SyncNoiseRule(phrase = "Deleting selected chat", target = MatchTarget.BOTH),
+        SyncNoiseRule(phrase = "Sending", target = MatchTarget.BOTH, matchBlankSender = true),
         SyncNoiseRule(phrase = "WhatsApp Web is currently active", target = MatchTarget.BOTH),
         SyncNoiseRule(phrase = "WhatsApp Web", target = MatchTarget.BOTH),
         SyncNoiseRule(phrase = "Connecting", target = MatchTarget.BOTH),

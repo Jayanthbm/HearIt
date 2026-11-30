@@ -80,21 +80,6 @@ fun AutomationScreen(
 
         AutomaticBehaviorAndCatchUpCard(state = state, actions = actions)
 
-        PeriodicCheckinCard(
-            isEnabled = state.isPeriodicCheckinEnabled,
-            intervalMinutes = state.periodicCheckinIntervalMinutes,
-            announceTime = state.periodicCheckinAnnounceTime,
-            announceBattery = state.periodicCheckinAnnounceBattery,
-            announceEarphonesBattery = state.periodicCheckinAnnounceEarphonesBattery,
-            announceSummary = state.periodicCheckinAnnounceSummary,
-            onToggleEnabled = onToggleCheckin,
-            onIntervalChanged = onCheckinIntervalChanged,
-            onToggleTime = onToggleCheckinTime,
-            onToggleBattery = onToggleCheckinBattery,
-            onToggleEarphonesBattery = actions.onTogglePeriodicCheckinEarphonesBattery,
-            onToggleSummary = actions.onTogglePeriodicCheckinSummary,
-        )
-
         Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
             Text(
                 text = "Which earphones may play announcements is set in Devices & Audio.",

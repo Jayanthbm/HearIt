@@ -127,6 +127,10 @@
                     android:host="*"
                     android:pathPrefix="/request"
                     android:scheme="wear" />
+                <data
+                    android:host="*"
+                    android:pathPrefix="/multipoint"
+                    android:scheme="wear" />
             </intent-filter>
         </service>
 

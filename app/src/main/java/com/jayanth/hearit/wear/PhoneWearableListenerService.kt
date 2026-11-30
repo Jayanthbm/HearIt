@@ -27,6 +27,18 @@ class PhoneWearableListenerService : WearableListenerService() {
             "/request/sync" -> {
                 WearDataLayerSync.syncAllNow(this) { _, _ -> }
                 WearDataLayerSync.syncRecentHistory(this, historyRepository)
+                val sessionStore = com.jayanth.hearit.service.SessionStore(this)
+                val isRunning = sessionStore.isStarted
+                val activeBtId = runCatching {
+                    com.jayanth.hearit.setup.AndroidAudioOutputProbe(this).connectedOutputs()
+                        .firstOrNull { it.isBluetooth }?.id
+                }.getOrNull()
+                val isCapableNow = isRunning && activeBtId != null && sessionStore.isMultipointCapableFor(activeBtId)
+                WearDataLayerSync.syncMultipointStatus(
+                    this,
+                    isCapable = isCapableNow,
+                    isPaused = isCapableNow && sessionStore.isMultipointBusyFor(activeBtId),
+                )
             }
             "/multipoint/toggle" -> {
                 val serviceIntent = android.content.Intent(this, com.jayanth.hearit.service.AnnouncementService::class.java).apply {

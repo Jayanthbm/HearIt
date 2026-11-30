@@ -100,6 +100,7 @@ fun WearApp() {
     val allNotifications by WearNotificationStore.notifications.collectAsState()
     val watchApps by WearNotificationStore.watchApps.collectAsState()
     val forwardingEnabled by WearNotificationStore.forwardingEnabled.collectAsState()
+    val isMultipointCapable by WearNotificationStore.isMultipointCapable.collectAsState()
     val isMultipointBusy by WearNotificationStore.isMultipointBusy.collectAsState()
     val wearVersionName = remember(context) {
         runCatching {
@@ -258,7 +259,7 @@ fun WearApp() {
                 }
             }
 
-            if (isMultipointBusy) {
+            if (isMultipointCapable || isMultipointBusy) {
                 item(key = "multipoint_busy_chip") {
                     CompactChip(
                         onClick = { toggleMultipointBusy(context) },
@@ -267,20 +268,25 @@ fun WearApp() {
                                 imageVector = Icons.Rounded.Headphones,
                                 contentDescription = null,
                                 modifier = Modifier.size(13.dp),
-                                tint = Color(0xFFFFB74D),
+                                tint = if (isMultipointBusy) Color(0xFFFFB74D) else Color(0xFF64B5F6),
                             )
                         },
                         label = {
                             Text(
-                                text = "Busy hold · Tap to resume",
-                                fontSize = 10.sp,
+                                text = if (isMultipointBusy) {
+                                    "Resume Speech"
+                                } else {
+                                    "Pause Speech"
+                                },
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFFFFB74D),
+                                color = if (isMultipointBusy) Color(0xFFFFB74D) else Color(0xFF90CAF9),
                                 maxLines = 1,
+                                softWrap = false,
                             )
                         },
                         colors = ChipDefaults.chipColors(
-                            backgroundColor = Color(0xFF332011),
+                            backgroundColor = if (isMultipointBusy) Color(0xFF332011) else Color(0xFF1A2633),
                         ),
                         modifier = Modifier.padding(bottom = 2.dp),
                     )

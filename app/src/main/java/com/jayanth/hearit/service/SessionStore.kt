@@ -95,7 +95,26 @@ class SessionStore(context: Context) {
             prefs.edit().putString(KEY_SHAKE_SENSITIVITY, value.name).apply()
         }
 
-    /** Bluetooth device IDs where Multipoint busy hold is active, queuing phone announcements (OBS-07). */
+    /** Bluetooth device IDs marked as Multipoint-capable (shows Pause/Resume controls, does NOT pause by default). */
+    var multipointCapableDeviceIds: Set<String>
+        get() = prefs.getStringSet(KEY_MULTIPOINT_CAPABLE_IDS, emptySet())?.toSet() ?: emptySet()
+        set(value) {
+            prefs.edit().putStringSet(KEY_MULTIPOINT_CAPABLE_IDS, value).apply()
+        }
+
+    fun isMultipointCapableFor(deviceId: String?): Boolean =
+        deviceId != null && deviceId in multipointCapableDeviceIds
+
+    fun setMultipointCapableFor(deviceId: String, capable: Boolean) {
+        val current = multipointCapableDeviceIds.toMutableSet()
+        if (capable) current.add(deviceId) else {
+            current.remove(deviceId)
+            setMultipointBusyFor(deviceId, false)
+        }
+        multipointCapableDeviceIds = current
+    }
+
+    /** Bluetooth device IDs where Multipoint busy hold is explicitly paused by user (OBS-07). */
     var multipointBusyDeviceIds: Set<String>
         get() = prefs.getStringSet(KEY_MULTIPOINT_BUSY_IDS, emptySet())?.toSet() ?: emptySet()
         set(value) {
@@ -116,6 +135,49 @@ class SessionStore(context: Context) {
         setMultipointBusyFor(deviceId, next)
         return next
     }
+
+    /** Bluetooth device IDs with Spoken Check-in enabled. */
+    var checkinBluetoothDeviceIds: Set<String>
+        get() = prefs.getStringSet(KEY_CHECKIN_BT_IDS, emptySet())?.toSet() ?: emptySet()
+        set(value) {
+            prefs.edit().putStringSet(KEY_CHECKIN_BT_IDS, value).apply()
+        }
+
+    fun isCheckinEnabledForBluetooth(deviceId: String?): Boolean =
+        deviceId != null && deviceId in checkinBluetoothDeviceIds
+
+    fun setCheckinEnabledForBluetooth(deviceId: String, enabled: Boolean) {
+        val current = checkinBluetoothDeviceIds.toMutableSet()
+        if (enabled) current.add(deviceId) else current.remove(deviceId)
+        checkinBluetoothDeviceIds = current
+    }
+
+    fun isCheckinOptionEnabledForBluetooth(deviceId: String?, option: String, default: Boolean = true): Boolean {
+        if (deviceId == null) return default
+        return prefs.getBoolean("checkin_bt_${deviceId}_$option", default)
+    }
+
+    fun setCheckinOptionEnabledForBluetooth(deviceId: String, option: String, enabled: Boolean) {
+        prefs.edit().putBoolean("checkin_bt_${deviceId}_$option", enabled).apply()
+    }
+
+    var isCheckinWiredEnabled: Boolean
+        get() = prefs.getBoolean(KEY_CHECKIN_WIRED, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_CHECKIN_WIRED, value).apply()
+        }
+
+    var checkinStartHour: Int
+        get() = prefs.getInt(KEY_CHECKIN_START_HOUR, 8)
+        set(value) {
+            prefs.edit().putInt(KEY_CHECKIN_START_HOUR, value.coerceIn(0, 23)).apply()
+        }
+
+    var checkinEndHour: Int
+        get() = prefs.getInt(KEY_CHECKIN_END_HOUR, 21)
+        set(value) {
+            prefs.edit().putInt(KEY_CHECKIN_END_HOUR, value.coerceIn(1, 24)).apply()
+        }
 
     /** True if Notification Study raw bundle logging is enabled in Diagnostics (default false). */
     var isNotificationStudyEnabled: Boolean
@@ -762,6 +824,11 @@ class SessionStore(context: Context) {
         const val KEY_SHAKE_TO_STOP = "shake_to_stop"
         const val KEY_SHAKE_SENSITIVITY = "shake_sensitivity"
         const val KEY_MULTIPOINT_BUSY_IDS = "multipoint_busy_ids"
+        const val KEY_MULTIPOINT_CAPABLE_IDS = "multipoint_capable_ids"
+        const val KEY_CHECKIN_BT_IDS = "checkin_bt_ids"
+        const val KEY_CHECKIN_WIRED = "checkin_wired"
+        const val KEY_CHECKIN_START_HOUR = "checkin_start_hour"
+        const val KEY_CHECKIN_END_HOUR = "checkin_end_hour"
         const val KEY_NOTIFICATION_STUDY_ENABLED = "notification_study_enabled"
         const val KEY_NOTIFICATION_STUDY_PACKAGES = "notification_study_packages"
         val DEFAULT_STUDY_PACKAGES = setOf(

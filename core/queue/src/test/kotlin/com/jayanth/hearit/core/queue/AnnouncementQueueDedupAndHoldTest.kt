@@ -56,21 +56,25 @@ class AnnouncementQueueDedupAndHoldTest {
     }
 
     @Test
-    fun enqueue_updateWhilePending_replacesInPlace() {
+    fun enqueue_updateWhilePending_replacesInPlaceWhenIdentical_andQueuesWhenDistinct() {
         val queue = AnnouncementQueue(FakeClock())
 
         queue.enqueue(testSnapshot("k1", messageText = "old"), AppPriority.NORMAL)
-        val events = queue.enqueue(
+        val sameEvents = queue.enqueue(
+            testSnapshot("k1", messageText = "old", isUpdate = true),
+            AppPriority.NORMAL,
+        )
+        assertEquals(1, sameEvents.size)
+        assertTrue(sameEvents.single() is QueueEvent.Replaced)
+        assertEquals(1, queue.pendingCount)
+
+        val distinctEvents = queue.enqueue(
             testSnapshot("k1", messageText = "new", isUpdate = true),
             AppPriority.NORMAL,
         )
-
-        assertEquals(1, events.size)
-        assertTrue(events.single() is QueueEvent.Replaced)
-        assertEquals(1, queue.pendingCount)
-
-        val announcement = queue.pollReady().announcement!!
-        assertEquals("new", announcement.items.single().messageText)
+        assertEquals(1, distinctEvents.size)
+        assertTrue(distinctEvents.single() is QueueEvent.Queued)
+        assertEquals(2, queue.pendingCount)
     }
 
     @Test

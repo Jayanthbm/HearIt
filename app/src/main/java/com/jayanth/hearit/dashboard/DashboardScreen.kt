@@ -270,6 +270,10 @@ fun DashboardRoute(
         onNavigateBack()
     }
 
+    LaunchedEffect(Unit) {
+        viewModel.refreshMultipointState()
+    }
+
     DashboardScreen(
         state = state,
         destination = destination,
@@ -291,6 +295,7 @@ fun DashboardRoute(
         onPriorityAnnounceToggled = viewModel::onPriorityAnnounceToggled,
         onPriorityAnnounceDurationSelected = viewModel::onPriorityAnnounceDurationSelected,
         onClearQueue = viewModel::onClearQueue,
+        onToggleMultipointPause = viewModel::onToggleMultipointPause,
         onRepeatLastAnnouncement = viewModel::onRepeatLastAnnouncement,
         onScreenConditionChanged = viewModel::onScreenConditionChanged,
         onLockConditionChanged = viewModel::onLockConditionChanged,
@@ -350,6 +355,7 @@ fun DashboardScreen(
     onPriorityAnnounceToggled: (Boolean) -> Unit,
     onPriorityAnnounceDurationSelected: (Int) -> Unit = {},
     onClearQueue: () -> Unit = {},
+    onToggleMultipointPause: () -> Unit = {},
     onRepeatLastAnnouncement: () -> Unit = {},
     onScreenConditionChanged: (ScreenCondition) -> Unit = {},
     onLockConditionChanged: (LockCondition) -> Unit = {},
@@ -436,6 +442,7 @@ fun DashboardScreen(
                             onPriorityAnnounceToggled = onPriorityAnnounceToggled,
                             onPriorityAnnounceDurationSelected = onPriorityAnnounceDurationSelected,
                             onClearQueue = onClearQueue,
+                            onToggleMultipointPause = onToggleMultipointPause,
                             onRepeatLastAnnouncement = onRepeatLastAnnouncement,
                             onScreenConditionChanged = onScreenConditionChanged,
                             onLockConditionChanged = onLockConditionChanged,
@@ -688,6 +695,7 @@ private fun DashboardHome(
     onPriorityAnnounceToggled: (Boolean) -> Unit,
     onPriorityAnnounceDurationSelected: (Int) -> Unit = {},
     onClearQueue: () -> Unit = {},
+    onToggleMultipointPause: () -> Unit = {},
     onRepeatLastAnnouncement: () -> Unit = {},
     onScreenConditionChanged: (ScreenCondition) -> Unit = {},
     onLockConditionChanged: (LockCondition) -> Unit = {},
@@ -860,6 +868,7 @@ private fun DashboardHome(
             onStart = onStartService,
             onStop = onStopService,
             onClearQueue = onClearQueue,
+            onToggleMultipointPause = onToggleMultipointPause,
             onRepeatLast = onRepeatLastAnnouncement,
             onTemporaryMuteCleared = onTemporaryMuteCleared,
             onSelectDestination = onSelectDestination,
@@ -2002,6 +2011,7 @@ private fun HeroServiceCard(
     onStart: () -> Unit,
     onStop: () -> Unit,
     onClearQueue: () -> Unit = {},
+    onToggleMultipointPause: () -> Unit = {},
     onRepeatLast: () -> Unit = {},
     onTemporaryMuteCleared: () -> Unit = {},
     onSelectDestination: (DashboardDestination) -> Unit,
@@ -2089,6 +2099,73 @@ private fun HeroServiceCard(
                                 softWrap = false,
                             )
                         }
+                    }
+                }
+            }
+
+            if (isRunning && state.isMultipointCapable) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    onClick = onToggleMultipointPause,
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (state.isMultipointPaused) {
+                        MaterialTheme.colorScheme.tertiaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (state.isMultipointPaused) {
+                            MaterialTheme.colorScheme.tertiary
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant
+                        },
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (state.isMultipointPaused) {
+                                    "Multipoint Paused"
+                                } else {
+                                    "Multipoint Active"
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = if (state.isMultipointPaused) {
+                                    "Speech queued while headset is used elsewhere"
+                                } else {
+                                    "Tap Pause when using headset on another device"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                                maxLines = 2,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (state.isMultipointPaused) "Resume" else "Pause",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (state.isMultipointPaused) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
+                            maxLines = 1,
+                            softWrap = false,
+                        )
                     }
                 }
             }

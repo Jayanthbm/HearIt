@@ -940,7 +940,7 @@ private fun AppSettingsScreen(
     onSetCategory: (AppCategory?) -> Unit = {},
     onResetCategory: () -> Unit = {},
     onMessagingPolishEnabledChanged: (Boolean?) -> Unit = {},
-    onSetMessagingNoiseRule: (String?, String, MatchTarget) -> Unit = { _, _, _ -> },
+    onSetMessagingNoiseRule: (String?, String, MatchTarget, String?, Boolean) -> Unit = { _, _, _, _, _ -> },
     onRemoveMessagingNoisePhrase: (String) -> Unit = {},
     onLoadDefaultNoiseRules: () -> Unit = {},
     onHideNoisePhraseMatchesChanged: (Boolean) -> Unit = {},
@@ -3815,7 +3815,7 @@ private fun PerAppCategoryIntelligenceCard(
 @Composable
 private fun PerAppSyncNoiseCard(
     state: AppSettingsUiState,
-    onSetMessagingNoiseRule: (String?, String, MatchTarget) -> Unit,
+    onSetMessagingNoiseRule: (String?, String, MatchTarget, String?, Boolean) -> Unit,
     onRemoveMessagingNoisePhrase: (String) -> Unit,
     onLoadDefaultNoiseRules: () -> Unit,
     onHideNoisePhraseMatchesChanged: (Boolean) -> Unit,
@@ -4023,6 +4023,12 @@ private fun PerAppSyncNoiseCard(
             }
 
             if (showNoiseRuleDialog) {
+                var noiseSenderInput by remember(editingNoiseRule) {
+                    mutableStateOf(editingNoiseRule?.senderPhrase.orEmpty())
+                }
+                var noiseMatchBlankSender by remember(editingNoiseRule) {
+                    mutableStateOf(editingNoiseRule?.matchBlankSender ?: false)
+                }
                 AlertDialog(
                     onDismissRequest = {
                         showNoiseRuleDialog = false
@@ -4032,18 +4038,6 @@ private fun PerAppSyncNoiseCard(
                     title = { Text(if (editingNoiseRule != null) "Edit sync phrase" else "Add sync phrase") },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedTextField(
-                                value = noisePhraseInput,
-                                onValueChange = {
-                                    noisePhraseInput = it
-                                    noiseRuleError = null
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                placeholder = { Text("e.g. Checking for new messages") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(14.dp),
-                            )
-
                             Text(
                                 text = "Match location",
                                 style = MaterialTheme.typography.labelMedium,
@@ -4074,6 +4068,60 @@ private fun PerAppSyncNoiseCard(
                                 }
                             }
 
+                            if (noiseTargetInput == MatchTarget.SENDER || noiseTargetInput == MatchTarget.BOTH) {
+                                Text(
+                                    text = "Sender",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(
+                                        selected = noiseMatchBlankSender,
+                                        onClick = { noiseMatchBlankSender = true },
+                                        label = { Text("None (blank)", maxLines = 1, softWrap = false) },
+                                    )
+                                    FilterChip(
+                                        selected = !noiseMatchBlankSender,
+                                        onClick = { noiseMatchBlankSender = false },
+                                        label = { Text("Custom", maxLines = 1, softWrap = false) },
+                                    )
+                                }
+                                if (!noiseMatchBlankSender) {
+                                    OutlinedTextField(
+                                        value = noiseSenderInput,
+                                        onValueChange = {
+                                            noiseSenderInput = it
+                                            noiseRuleError = null
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        placeholder = { Text("Sender name or phrase") },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(14.dp),
+                                    )
+                                }
+                            }
+
+                            if (noiseTargetInput == MatchTarget.BODY || noiseTargetInput == MatchTarget.BOTH) {
+                                Text(
+                                    text = "Body",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                OutlinedTextField(
+                                    value = noisePhraseInput,
+                                    onValueChange = {
+                                        noisePhraseInput = it
+                                        noiseRuleError = null
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    placeholder = { Text("e.g. Checking for new messages") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                )
+                            }
+
                             if (noiseRuleError != null) {
                                 Text(
                                     text = noiseRuleError!!,
@@ -4086,20 +4134,32 @@ private fun PerAppSyncNoiseCard(
                     confirmButton = {
                         TextButton(
                             onClick = {
-                                val trimmed = noisePhraseInput.trim()
-                                if (trimmed.isEmpty()) {
-                                    noiseRuleError = "Please enter a phrase."
+                                val bodyTrimmed = noisePhraseInput.trim()
+                                val senderTrimmed = noiseSenderInput.trim()
+                                if (noiseTargetInput == MatchTarget.BODY && bodyTrimmed.isEmpty()) {
+                                    noiseRuleError = "Please enter a body phrase."
                                     return@TextButton
                                 }
-                                val isDuplicate = rules.any { existing ->
-                                    existing.phrase.equals(trimmed, ignoreCase = true) &&
-                                        !existing.phrase.equals(editingNoiseRule?.phrase, ignoreCase = true)
-                                }
-                                if (isDuplicate) {
-                                    noiseRuleError = "This phrase is already added."
+                                if (noiseTargetInput == MatchTarget.SENDER && !noiseMatchBlankSender && senderTrimmed.isEmpty()) {
+                                    noiseRuleError = "Please enter a sender phrase or choose None."
                                     return@TextButton
                                 }
-                                onSetMessagingNoiseRule(editingNoiseRule?.phrase, trimmed, noiseTargetInput)
+                                if (noiseTargetInput == MatchTarget.BOTH && bodyTrimmed.isEmpty()) {
+                                    noiseRuleError = "Please enter a body phrase."
+                                    return@TextButton
+                                }
+                                val effectivePhrase = if (noiseTargetInput == MatchTarget.SENDER && bodyTrimmed.isEmpty()) {
+                                    if (noiseMatchBlankSender) "None" else senderTrimmed
+                                } else {
+                                    bodyTrimmed
+                                }
+                                onSetMessagingNoiseRule(
+                                    editingNoiseRule?.phrase,
+                                    effectivePhrase,
+                                    noiseTargetInput,
+                                    if (noiseMatchBlankSender) null else senderTrimmed.takeIf { it.isNotEmpty() },
+                                    noiseMatchBlankSender,
+                                )
                                 showNoiseRuleDialog = false
                                 editingNoiseRule = null
                                 noisePhraseInput = ""

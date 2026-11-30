@@ -29,12 +29,14 @@ class ServiceStatusMonitor {
         isSpeaking: Boolean,
         pendingCount: Int,
         hasLastAnnouncement: Boolean = _state.value.hasLastAnnouncement,
+        isMultipointPaused: Boolean = _state.value.isMultipointPaused,
     ) {
         _state.update {
             it.copy(
                 isSpeaking = isSpeaking,
                 pendingCount = pendingCount.coerceAtLeast(0),
                 hasLastAnnouncement = hasLastAnnouncement,
+                isMultipointPaused = isMultipointPaused,
             )
         }
     }

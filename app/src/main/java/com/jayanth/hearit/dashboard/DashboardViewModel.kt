@@ -97,6 +97,7 @@ class DashboardViewModel @Inject constructor(
                         isVoiceBoostEnabled = sessionStore.isVoiceBoostEnabled,
                     )
                 }
+                refreshMultipointState()
             }
         }
         viewModelScope.launch {
@@ -107,6 +108,7 @@ class DashboardViewModel @Inject constructor(
                         lastStopReason = if (snapshot.isRunning) null else sessionStore.lastStopReason,
                     )
                 }
+                refreshMultipointState()
             }
         }
         viewModelScope.launch {
@@ -197,6 +199,7 @@ class DashboardViewModel @Inject constructor(
         val currentAudioOutput = _state.value.audioOutput
         val resolved = resolveActiveOutput(currentAudioOutput, connected)
         _state.update { it.copy(outputLabel = resolved) }
+        refreshMultipointState()
     }
 
     override fun onCleared() {
@@ -278,6 +281,18 @@ class DashboardViewModel @Inject constructor(
             .setAction(AnnouncementService.ACTION_PRIORITY_ANNOUNCE_ON)
             .putExtra(AnnouncementService.EXTRA_PRIORITY_DURATION_MILLIS, durationMs)
         context.startService(intent)
+    }
+
+    /** Toggles explicit Multipoint pause/resume for the active Bluetooth earphone. */
+    fun onToggleMultipointPause() {
+        sendServiceAction(AnnouncementService.ACTION_MULTIPOINT_BUSY_TOGGLE)
+    }
+
+    fun refreshMultipointState() {
+        val activeBt = runCatching { audioOutputs.connectedOutputs().firstOrNull { it.isBluetooth } }.getOrNull()
+        val capable = activeBt?.id != null && sessionStore.isMultipointCapableFor(activeBt.id)
+        val paused = capable && sessionStore.isMultipointBusyFor(activeBt?.id)
+        _state.update { it.copy(isMultipointCapable = capable, isMultipointPaused = paused) }
     }
 
     /** Clears pending and call-held notifications from the queue (#8). */

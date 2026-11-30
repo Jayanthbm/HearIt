@@ -183,7 +183,7 @@ internal object AnnouncementNotification {
                 Intent(context, AnnouncementService::class.java).setAction(AnnouncementService.ACTION_MULTIPOINT_BUSY_TOGGLE),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            val multipointLabel = if (isMultipointBusy) "Resume Speech" else "Queue Speech"
+            val multipointLabel = if (isMultipointBusy) "Resume" else "Pause"
             if (showRepeatAction) {
                 builder.addAction(0, context.getString(R.string.notification_action_repeat), repeatLast)
                 builder.addAction(0, multipointLabel, multipointToggle)

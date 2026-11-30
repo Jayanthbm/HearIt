@@ -20,7 +20,12 @@ data class DeviceRow(
     val connected: Boolean,
     val allowed: Boolean,
     val canToggle: Boolean,
-    val isMultipointBusy: Boolean = false,
+    val isMultipointCapable: Boolean = false,
+    val isCheckinEnabled: Boolean = false,
+    val checkinTime: Boolean = true,
+    val checkinPhoneBattery: Boolean = true,
+    val checkinHeadsetBattery: Boolean = true,
+    val checkinSummary: Boolean = true,
 )
 
 /**
@@ -42,6 +47,11 @@ data class DevicesUiState(
     val ambientNoiseThresholdDb: Int = 70,
     val ambientNoiseBoostPercent: Int = 20,
     val hasRecordAudioPermission: Boolean = false,
+    val isWiredCheckinEnabled: Boolean = false,
+    val checkinStartHour: Int = 8,
+    val checkinEndHour: Int = 21,
+    val checkinIntervalMinutes: Int = 60,
+    val checkinTestResult: String? = null,
 ) {
 
     /**

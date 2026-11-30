@@ -310,7 +310,7 @@ fun HistoryScreen(
     }
 
     val groupedItems = remember(state.items) {
-        state.items.groupBy { getDateGroup(it.recordedAtMillis) }
+        state.items.groupBy { getDateGroup(if (it.postTimeMillis > 0L) it.postTimeMillis else it.recordedAtMillis) }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -996,9 +996,10 @@ private fun ModernHistoryCard(
     onCardClick: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val relativeTime = remember(item.recordedAtMillis) {
+    val arrivedAt = if (item.postTimeMillis > 0L) item.postTimeMillis else item.recordedAtMillis
+    val relativeTime = remember(arrivedAt) {
         DateUtils.getRelativeTimeSpanString(
-            item.recordedAtMillis,
+            arrivedAt,
             System.currentTimeMillis(),
             DateUtils.MINUTE_IN_MILLIS,
         ).toString()
@@ -1222,9 +1223,10 @@ private fun HistoryDetailDialog(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val relativeTime = remember(item.recordedAtMillis) {
+    val arrivedAt = if (item.postTimeMillis > 0L) item.postTimeMillis else item.recordedAtMillis
+    val relativeTime = remember(arrivedAt) {
         DateUtils.getRelativeTimeSpanString(
-            item.recordedAtMillis,
+            arrivedAt,
             System.currentTimeMillis(),
             DateUtils.MINUTE_IN_MILLIS,
         ).toString()

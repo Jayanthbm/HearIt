@@ -134,7 +134,13 @@ fun DevicesRoute(viewModel: DevicesViewModel, modifier: Modifier = Modifier) {
         onAmbientNoiseThresholdChanged = viewModel::onAmbientNoiseThresholdChanged,
         onAmbientNoiseBoostPercentChanged = viewModel::onAmbientNoiseBoostPercentChanged,
         onRefreshMicPermission = viewModel::refreshRecordAudioPermission,
-        onDeviceMultipointBusy = viewModel::onToggleDeviceMultipointBusy,
+        onDeviceMultipointCapable = viewModel::onToggleDeviceMultipointCapable,
+        onDeviceCheckinChanged = viewModel::onToggleDeviceCheckin,
+        onDeviceCheckinOptionChanged = viewModel::onToggleDeviceCheckinOption,
+        onWiredCheckinChanged = viewModel::onToggleWiredCheckin,
+        onCheckinHoursChanged = viewModel::onCheckinHoursChanged,
+        onCheckinIntervalChanged = viewModel::onCheckinIntervalChanged,
+        onTestCheckin = viewModel::onTestCheckin,
         modifier = modifier,
     )
 }
@@ -153,7 +159,13 @@ fun DevicesScreen(
     onAmbientNoiseThresholdChanged: (Int) -> Unit = {},
     onAmbientNoiseBoostPercentChanged: (Int) -> Unit = {},
     onRefreshMicPermission: () -> Unit = {},
-    onDeviceMultipointBusy: (String, Boolean) -> Unit = { _, _ -> },
+    onDeviceMultipointCapable: (String, Boolean) -> Unit = { _, _ -> },
+    onDeviceCheckinChanged: (String, Boolean) -> Unit = { _, _ -> },
+    onDeviceCheckinOptionChanged: (String, String, Boolean) -> Unit = { _, _, _ -> },
+    onWiredCheckinChanged: (Boolean) -> Unit = {},
+    onCheckinHoursChanged: (Int, Int) -> Unit = { _, _ -> },
+    onCheckinIntervalChanged: (Int) -> Unit = {},
+    onTestCheckin: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -248,6 +260,20 @@ fun DevicesScreen(
         // Section: Wear OS Smartwatch Companion
         WearOsCompanionCard()
 
+        // Section: Spoken Check-in (Wired & Active Hours)
+        SpokenCheckinCard(
+            wiredEnabled = state.isWiredCheckinEnabled,
+            wiredAllowed = state.audioOutput.allowWired,
+            startHour = state.checkinStartHour,
+            endHour = state.checkinEndHour,
+            intervalMinutes = state.checkinIntervalMinutes,
+            testResult = state.checkinTestResult,
+            onWiredChanged = onWiredCheckinChanged,
+            onHoursChanged = onCheckinHoursChanged,
+            onIntervalChanged = onCheckinIntervalChanged,
+            onTestWired = { onTestCheckin(false) },
+        )
+
         // Section: Connected Now
         SectionHeader(
             icon = Icons.Rounded.GraphicEq,
@@ -322,9 +348,17 @@ fun DevicesScreen(
                                 onCategoryAllowed(AudioOutputKind.WIRED, allowed)
                             }
                         },
-                        onMultipointBusyChanged = { busy ->
-                            onDeviceMultipointBusy(row.id, busy)
+                        onMultipointBusyChanged = { capable ->
+                            onDeviceMultipointCapable(row.id, capable)
                         },
+                        onCheckinChanged = { enabled ->
+                            onDeviceCheckinChanged(row.id, enabled)
+                        },
+                        onCheckinOptionChanged = { option, enabled ->
+                            onDeviceCheckinOptionChanged(row.id, option, enabled)
+                        },
+                        onTestCheckin = { onTestCheckin(true) },
+                        testResult = if (row.isBluetooth) state.checkinTestResult else null,
                     )
                 }
             }
@@ -578,6 +612,10 @@ private fun ConnectedDeviceCard(
     bluetoothEnabled: Boolean,
     onAllowedChanged: (Boolean) -> Unit,
     onMultipointBusyChanged: (Boolean) -> Unit = {},
+    onCheckinChanged: (Boolean) -> Unit = {},
+    onCheckinOptionChanged: (String, Boolean) -> Unit = { _, _ -> },
+    onTestCheckin: () -> Unit = {},
+    testResult: String? = null,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -711,14 +749,14 @@ private fun ConnectedDeviceCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Multipoint hold",
+                        text = "Multipoint earphone",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                     )
                     Text(
-                        text = "Queue speech when used on another device",
+                        text = "Show Pause/Resume controls when connected",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 11.sp,
@@ -728,7 +766,7 @@ private fun ConnectedDeviceCard(
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Switch(
-                    checked = row.isMultipointBusy,
+                    checked = row.isMultipointCapable,
                     enabled = bluetoothEnabled,
                     onCheckedChange = onMultipointBusyChanged,
                     colors = SwitchDefaults.colors(
@@ -736,6 +774,88 @@ private fun ConnectedDeviceCard(
                         checkedTrackColor = MaterialTheme.colorScheme.tertiary,
                     ),
                 )
+            }
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 14.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Spoken check-in",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = "Periodic time, battery & summary",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                        maxLines = 2,
+                    )
+                }
+                TextButton(onClick = onTestCheckin) {
+                    Text("Test", maxLines = 1, softWrap = false)
+                }
+                Switch(
+                    checked = row.isCheckinEnabled,
+                    enabled = bluetoothEnabled,
+                    onCheckedChange = onCheckinChanged,
+                )
+            }
+            if (row.isCheckinEnabled) {
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        selected = row.checkinTime,
+                        onClick = { onCheckinOptionChanged("time", !row.checkinTime) },
+                        label = { Text("Time", maxLines = 1, softWrap = false) },
+                    )
+                    FilterChip(
+                        selected = row.checkinPhoneBattery,
+                        onClick = { onCheckinOptionChanged("phone", !row.checkinPhoneBattery) },
+                        label = { Text("Phone", maxLines = 1, softWrap = false) },
+                    )
+                    FilterChip(
+                        selected = row.checkinHeadsetBattery,
+                        onClick = { onCheckinOptionChanged("headset", !row.checkinHeadsetBattery) },
+                        label = { Text("Headset", maxLines = 1, softWrap = false) },
+                    )
+                    FilterChip(
+                        selected = row.checkinSummary,
+                        onClick = { onCheckinOptionChanged("summary", !row.checkinSummary) },
+                        label = { Text("Summary", maxLines = 1, softWrap = false) },
+                    )
+                }
+            }
+            if (testResult != null) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+                ) {
+                    Text(
+                        text = testResult,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
             }
         }
     }
@@ -1366,4 +1486,192 @@ private fun AmbientAutoVolumeCard(
             }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SpokenCheckinCard(
+    wiredEnabled: Boolean,
+    wiredAllowed: Boolean,
+    startHour: Int,
+    endHour: Int,
+    intervalMinutes: Int,
+    testResult: String?,
+    onWiredChanged: (Boolean) -> Unit,
+    onHoursChanged: (Int, Int) -> Unit,
+    onIntervalChanged: (Int) -> Unit,
+    onTestWired: () -> Unit,
+) {
+    var showCustomHoursDialog by remember { mutableStateOf(false) }
+
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (wiredAllowed) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Spoken Check-in (Wired)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = "Announce check-ins on wired earphones",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp,
+                            maxLines = 2,
+                        )
+                    }
+                    Switch(
+                        checked = wiredEnabled,
+                        onCheckedChange = onWiredChanged,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "Interval",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(15 to "15m", 30 to "30m", 60 to "1h", 120 to "2h").forEach { (mins, label) ->
+                    FilterChip(
+                        selected = intervalMinutes == mins,
+                        onClick = { onIntervalChanged(mins) },
+                        label = { Text(label, maxLines = 1, softWrap = false) },
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "Active Hours",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                TextButton(onClick = onTestWired) {
+                    Text("Test", maxLines = 1, softWrap = false)
+                }
+            }
+
+            val presets = listOf(
+                Triple(8, 21, "8 AM–9 PM"),
+                Triple(9, 18, "9 AM–6 PM"),
+                Triple(7, 22, "7 AM–10 PM"),
+                Triple(0, 24, "All Day"),
+            )
+            val isPreset = presets.any { it.first == startHour && it.second == endHour }
+
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                presets.forEach { (s, e, label) ->
+                    FilterChip(
+                        selected = startHour == s && endHour == e,
+                        onClick = { onHoursChanged(s, e) },
+                        label = { Text(label, maxLines = 1, softWrap = false) },
+                    )
+                }
+                FilterChip(
+                    selected = !isPreset,
+                    onClick = { showCustomHoursDialog = true },
+                    label = {
+                        Text(
+                            text = if (!isPreset) "${formatHour(startHour)}–${formatHour(endHour)}" else "Custom",
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    },
+                )
+            }
+
+            if (testResult != null) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                ) {
+                    Text(
+                        text = testResult,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    if (showCustomHoursDialog) {
+        var draftStart by remember(startHour) { mutableStateOf(startHour) }
+        var draftEnd by remember(endHour) { mutableStateOf(endHour.coerceAtLeast(startHour + 1)) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showCustomHoursDialog = false },
+            title = { Text("Custom Active Hours") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("Start: ${formatHour(draftStart)}", style = MaterialTheme.typography.bodyMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { if (draftStart > 0) draftStart-- }) { Text("-") }
+                            OutlinedButton(onClick = { if (draftStart < draftEnd - 1) draftStart++ }) { Text("+") }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("End: ${formatHour(draftEnd)}", style = MaterialTheme.typography.bodyMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { if (draftEnd > draftStart + 1) draftEnd-- }) { Text("-") }
+                            OutlinedButton(onClick = { if (draftEnd < 24) draftEnd++ }) { Text("+") }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onHoursChanged(draftStart, draftEnd)
+                        showCustomHoursDialog = false
+                    },
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomHoursDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+}
+
+private fun formatHour(hour: Int): String = when {
+    hour == 0 || hour == 24 -> "12 AM"
+    hour < 12 -> "$hour AM"
+    hour == 12 -> "12 PM"
+    else -> "${hour - 12} PM"
 }

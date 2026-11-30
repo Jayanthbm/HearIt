@@ -60,7 +60,9 @@ object WearDataLayerSync {
             // FILTER_ALL also reports a paired watch that is simply out of range.
             val reachableWatchAppNodes = watchAppNodes(appContext, CapabilityClient.FILTER_REACHABLE)
             val knownWatchAppNodes = watchAppNodes(appContext, CapabilityClient.FILTER_ALL)
-            val watchAppInstalled = reachableWatchAppNodes.isNotEmpty() || knownWatchAppNodes.isNotEmpty()
+            val watchAppInstalled = reachableWatchAppNodes.isNotEmpty() ||
+                knownWatchAppNodes.isNotEmpty() ||
+                (nodes.isNotEmpty() && lastSync > 0L)
 
             val deviceName = (reachableWatchAppNodes.firstOrNull()
                 ?: knownWatchAppNodes.firstOrNull()
@@ -401,7 +403,7 @@ object WearDataLayerSync {
         }
     }
 
-    fun syncMultipointStatus(context: Context, isBusy: Boolean) {
+    fun syncMultipointStatus(context: Context, isCapable: Boolean, isPaused: Boolean) {
         val appContext = context.applicationContext
         scope.launch {
             try {
@@ -409,7 +411,10 @@ object WearDataLayerSync {
                 val messageClient = Wearable.getMessageClient(appContext)
                 val nodes = Tasks.await(nodeClient.connectedNodes)
                 if (!nodes.isNullOrEmpty()) {
-                    val data = if (isBusy) byteArrayOf(1) else byteArrayOf(0)
+                    val data = JSONObject().apply {
+                        put("isCapable", isCapable)
+                        put("isBusy", isPaused)
+                    }.toString().toByteArray(Charsets.UTF_8)
                     for (node in nodes) {
                         messageClient.sendMessage(node.id, "/multipoint/status", data)
                     }

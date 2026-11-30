@@ -180,8 +180,9 @@ class WearNotificationListenerService : WearableListenerService() {
                 try {
                     val jsonString = String(messageEvent.data, Charsets.UTF_8)
                     val json = JSONObject(jsonString)
+                    val isCapable = json.optBoolean("isCapable", false)
                     val isBusy = json.optBoolean("isBusy", false)
-                    WearNotificationStore.setMultipointBusy(isBusy)
+                    WearNotificationStore.setMultipointStatus(isCapable, isBusy)
                 } catch (_: Exception) {
                 }
             }

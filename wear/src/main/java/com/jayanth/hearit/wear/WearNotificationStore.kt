@@ -36,6 +36,9 @@ object WearNotificationStore {
     private val _isPremium = MutableStateFlow(true)
     val isPremium: StateFlow<Boolean> = _isPremium.asStateFlow()
 
+    private val _isMultipointCapable = MutableStateFlow(false)
+    val isMultipointCapable: StateFlow<Boolean> = _isMultipointCapable.asStateFlow()
+
     private val _isMultipointBusy = MutableStateFlow(false)
     val isMultipointBusy: StateFlow<Boolean> = _isMultipointBusy.asStateFlow()
 
@@ -99,7 +102,8 @@ object WearNotificationStore {
         _isPremium.value = active
     }
 
-    fun setMultipointBusy(busy: Boolean) {
+    fun setMultipointStatus(capable: Boolean, busy: Boolean) {
+        _isMultipointCapable.value = capable
         _isMultipointBusy.value = busy
     }
 

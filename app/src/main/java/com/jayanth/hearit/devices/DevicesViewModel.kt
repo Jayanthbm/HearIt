@@ -48,6 +48,10 @@ class DevicesViewModel @Inject constructor(
             ambientNoiseThresholdDb = sessionStore.ambientNoiseThresholdDb,
             ambientNoiseBoostPercent = sessionStore.ambientNoiseBoostPercent,
             hasRecordAudioPermission = AmbientNoiseSampler.hasRecordAudioPermission(context),
+            isWiredCheckinEnabled = sessionStore.isCheckinWiredEnabled,
+            checkinStartHour = sessionStore.checkinStartHour,
+            checkinEndHour = sessionStore.checkinEndHour,
+            checkinIntervalMinutes = sessionStore.periodicCheckinIntervalMinutes,
         ),
     )
     val state: StateFlow<DevicesUiState> = _state.asStateFlow()
@@ -195,7 +199,12 @@ class DevicesViewModel @Inject constructor(
                     else -> audio.allowWired
                 },
                 canToggle = id != null && output.isBluetooth,
-                isMultipointBusy = id != null && output.isBluetooth && sessionStore.isMultipointBusyFor(id),
+                isMultipointCapable = id != null && output.isBluetooth && sessionStore.isMultipointCapableFor(id),
+                isCheckinEnabled = id != null && output.isBluetooth && sessionStore.isCheckinEnabledForBluetooth(id),
+                checkinTime = sessionStore.isCheckinOptionEnabledForBluetooth(id, "time"),
+                checkinPhoneBattery = sessionStore.isCheckinOptionEnabledForBluetooth(id, "phone"),
+                checkinHeadsetBattery = sessionStore.isCheckinOptionEnabledForBluetooth(id, "headset"),
+                checkinSummary = sessionStore.isCheckinOptionEnabledForBluetooth(id, "summary"),
             )
         }
         val uniqueConnectedRows = distinctByLabel(connectedRows)
@@ -217,7 +226,8 @@ class DevicesViewModel @Inject constructor(
                             audio.allowWired
                         },
                         canToggle = device.isBluetooth,
-                        isMultipointBusy = device.isBluetooth && sessionStore.isMultipointBusyFor(device.id),
+                        isMultipointCapable = device.isBluetooth && sessionStore.isMultipointCapableFor(device.id),
+                        isCheckinEnabled = device.isBluetooth && sessionStore.isCheckinEnabledForBluetooth(device.id),
                     )
                 },
         ).filterNot { normalizedLabel(it.label) in connectedLabels }
@@ -232,12 +242,59 @@ class DevicesViewModel @Inject constructor(
         }
     }
 
-    fun onToggleDeviceMultipointBusy(deviceId: String, busy: Boolean) {
-        sessionStore.setMultipointBusyFor(deviceId, busy)
+    fun onToggleDeviceCheckin(deviceId: String, enabled: Boolean) {
+        sessionStore.setCheckinEnabledForBluetooth(deviceId, enabled)
+        if (enabled) sessionStore.isPeriodicCheckinEnabled = true
+        latestSettings?.let { publish(it) }
+    }
+
+    fun onToggleDeviceCheckinOption(deviceId: String, option: String, enabled: Boolean) {
+        sessionStore.setCheckinOptionEnabledForBluetooth(deviceId, option, enabled)
+        latestSettings?.let { publish(it) }
+    }
+
+    fun onToggleWiredCheckin(enabled: Boolean) {
+        sessionStore.isCheckinWiredEnabled = enabled
+        if (enabled) sessionStore.isPeriodicCheckinEnabled = true
+        _state.update { it.copy(isWiredCheckinEnabled = enabled) }
+    }
+
+    fun onCheckinHoursChanged(startHour: Int, endHour: Int) {
+        sessionStore.checkinStartHour = startHour
+        sessionStore.checkinEndHour = endHour
+        _state.update { it.copy(checkinStartHour = startHour, checkinEndHour = endHour) }
+    }
+
+    fun onCheckinIntervalChanged(minutes: Int) {
+        sessionStore.periodicCheckinIntervalMinutes = minutes
+        _state.update { it.copy(checkinIntervalMinutes = minutes) }
+    }
+
+    fun onTestCheckin(isBluetooth: Boolean) {
+        val batteryStatus = if (isBluetooth) {
+            val pct = com.jayanth.hearit.service.CheckinAndCatchUpHelper.readConnectedEarphonesBatteryPercent(context)
+            if (pct != null && pct >= 0) "Earphone battery: $pct%" else "Earphone battery: Not reported by headset"
+        } else {
+            "Earphone battery: N/A (wired)"
+        }
+        val phoneBm = context.getSystemService(Context.BATTERY_SERVICE) as? android.os.BatteryManager
+        val phonePct = phoneBm?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val phonePart = if (phonePct != null && phonePct > 0) "Phone: $phonePct%" else "Phone: Ready"
+        _state.update {
+            it.copy(checkinTestResult = "Time: OK · $phonePart · $batteryStatus")
+        }
+    }
+
+    fun onToggleDeviceMultipointCapable(deviceId: String, capable: Boolean) {
+        sessionStore.setMultipointCapableFor(deviceId, capable)
         latestSettings?.let { publish(it) }
         val activeBt = connected.firstOrNull { it.isBluetooth && it.id == deviceId }
         if (activeBt != null) {
-            com.jayanth.hearit.wear.WearDataLayerSync.syncMultipointStatus(context, busy)
+            com.jayanth.hearit.wear.WearDataLayerSync.syncMultipointStatus(
+                context,
+                isCapable = capable,
+                isPaused = capable && sessionStore.isMultipointBusyFor(deviceId),
+            )
         }
     }
 }

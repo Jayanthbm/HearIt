@@ -327,29 +327,7 @@ object SmartContentCleaner {
         val textLower = text.lowercase().trim()
         val senderLower = sender?.lowercase()?.trim().orEmpty()
         val defaultRules = IntelligencePresets.defaultNoiseRulesFor(packageName)
-        return defaultRules.any { rule ->
-            val phrase = rule.phrase.trim().lowercase()
-            if (phrase.isEmpty()) return@any false
-            when (rule.target) {
-                MatchTarget.BODY -> textLower.startsWith(phrase) || textLower.contains(phrase)
-                MatchTarget.SENDER -> {
-                    if (phrase.length <= 3) {
-                        senderLower == phrase || senderLower.split(" ", ":", "–", "-").contains(phrase)
-                    } else {
-                        senderLower.startsWith(phrase) || senderLower.contains(phrase)
-                    }
-                }
-                MatchTarget.BOTH -> {
-                    val bodyMatches = textLower.contains(phrase)
-                    val senderMatches = if (phrase.length <= 3) {
-                        senderLower == phrase || senderLower.split(" ", ":", "–", "-").contains(phrase)
-                    } else {
-                        senderLower.contains(phrase)
-                    }
-                    bodyMatches || senderMatches
-                }
-            }
-        }
+        return defaultRules.any { rule -> matchesSyncNoiseRule(rule, textLower, senderLower) }
     }
 
     private fun isCustomNoiseRule(
@@ -359,13 +337,34 @@ object SmartContentCleaner {
     ): Boolean {
         val textLower = text.lowercase().trim()
         val senderLower = sender?.lowercase()?.trim().orEmpty()
-        return config.extraNoiseRules.any { rule ->
-            val phrase = rule.phrase.trim().lowercase()
-            if (phrase.isEmpty()) return@any false
-            when (rule.target) {
-                MatchTarget.BODY -> textLower.contains(phrase)
-                MatchTarget.SENDER -> senderLower.contains(phrase)
-                MatchTarget.BOTH -> textLower.contains(phrase) || senderLower.contains(phrase)
+        return config.extraNoiseRules.any { rule -> matchesSyncNoiseRule(rule, textLower, senderLower) }
+    }
+
+    private fun matchesSyncNoiseRule(
+        rule: SyncNoiseRule,
+        textLower: String,
+        senderLower: String,
+    ): Boolean {
+        val bodyPhrase = rule.phrase.trim().lowercase()
+        val senderPhrase = rule.senderPhrase?.trim()?.lowercase().orEmpty()
+        return when (rule.target) {
+            MatchTarget.BODY -> bodyPhrase.isNotEmpty() && (textLower.startsWith(bodyPhrase) || textLower.contains(bodyPhrase))
+            MatchTarget.SENDER -> if (rule.matchBlankSender) {
+                senderLower.isEmpty()
+            } else {
+                val p = senderPhrase.ifEmpty { bodyPhrase }
+                p.isNotEmpty() && if (p.length <= 3) {
+                    senderLower == p || senderLower.split(" ", ":", "–", "-").contains(p)
+                } else {
+                    senderLower.contains(p)
+                }
+            }
+            MatchTarget.BOTH -> if (rule.matchBlankSender || senderPhrase.isNotEmpty()) {
+                val senderMatches = if (rule.matchBlankSender) senderLower.isEmpty() else senderLower.contains(senderPhrase)
+                val bodyMatches = bodyPhrase.isEmpty() || textLower.contains(bodyPhrase)
+                senderMatches && bodyMatches
+            } else {
+                bodyPhrase.isNotEmpty() && (textLower.contains(bodyPhrase) || senderLower.contains(bodyPhrase))
             }
         }
     }

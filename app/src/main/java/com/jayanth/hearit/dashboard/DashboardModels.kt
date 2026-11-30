@@ -27,6 +27,7 @@ data class ServiceSnapshot(
     val isPriorityAnnounceActive: Boolean = false,
     val priorityAnnounceExpiryMillis: Long? = null,
     val hasLastAnnouncement: Boolean = false,
+    val isMultipointPaused: Boolean = false,
 )
 
 /**
@@ -114,6 +115,8 @@ data class DashboardUiState(
     val isBatteryOptimizationExempt: Boolean = true,
     val isBatteryWarningDismissed: Boolean = false,
     val lastStopReason: String? = null,
+    val isMultipointCapable: Boolean = false,
+    val isMultipointPaused: Boolean = false,
 ) {
 
     /** Master prompt §13 "Normal announcements ON/OFF": on exactly while the service runs. */

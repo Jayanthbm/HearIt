@@ -112,10 +112,10 @@ interface HistoryDao {
             "AND (:dateFrom IS NULL OR recordedAtMillis >= :dateFrom) " +
             "AND (:dateTo IS NULL OR recordedAtMillis <= :dateTo) " +
             "ORDER BY " +
-            "CASE WHEN :sortBy = 'OldestFirst' THEN recordedAtMillis END ASC, " +
+            "CASE WHEN :sortBy = 'OldestFirst' THEN postTimeMillis END ASC, " +
             "CASE WHEN :sortBy = 'ByApp' THEN appName END ASC, " +
-            "CASE WHEN :sortBy = 'RecentFirst' THEN recordedAtMillis END DESC, " +
-            "recordedAtMillis DESC LIMIT :limit OFFSET :offset",
+            "CASE WHEN :sortBy = 'RecentFirst' THEN postTimeMillis END DESC, " +
+            "postTimeMillis DESC, recordedAtMillis DESC LIMIT :limit OFFSET :offset",
     )
     suspend fun page(
         packageName: String?,
@@ -143,7 +143,7 @@ interface HistoryDao {
     fun observeCountSinceAndStatus(sinceMillis: Long, status: String): kotlinx.coroutines.flow.Flow<Long>
 
     /** Reactive live stream of all history entries for [packageName], newest first. */
-    @Query("SELECT * FROM history_entries WHERE packageName = :packageName ORDER BY recordedAtMillis DESC")
+    @Query("SELECT * FROM history_entries WHERE packageName = :packageName ORDER BY postTimeMillis DESC, recordedAtMillis DESC")
     fun observeByPackage(packageName: String): kotlinx.coroutines.flow.Flow<List<HistoryEntryEntity>>
 
     /** Deletes rows for a specific package older than [cutoffMillis]. */

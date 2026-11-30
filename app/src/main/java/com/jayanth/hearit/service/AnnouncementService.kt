@@ -510,7 +510,7 @@ class AnnouncementService : Service(), NotificationSink {
                     activeOutput.id
                 } else {
                     null
-                }
+                } ?: sessionStore.multipointCapableDeviceIds.firstOrNull()
                 if (btId != null) {
                     val newBusy = sessionStore.toggleMultipointBusyFor(btId)
                     HearItLogger.info(LogCategory.SERVICE, "Multipoint busy mode toggled for $btId: $newBusy")
@@ -520,7 +520,11 @@ class AnnouncementService : Service(), NotificationSink {
                     } else if (!newBusy) {
                         tickOnce()
                     }
-                    com.jayanth.hearit.wear.WearDataLayerSync.syncMultipointStatus(this, newBusy)
+                    com.jayanth.hearit.wear.WearDataLayerSync.syncMultipointStatus(
+                        this,
+                        isCapable = sessionStore.isMultipointCapableFor(btId),
+                        isPaused = newBusy,
+                    )
                     publishStatus()
                 }
                 return START_STICKY
@@ -570,6 +574,15 @@ class AnnouncementService : Service(), NotificationSink {
         }
 
         sessionStore.isStarted = true
+        sessionStore.multipointBusyDeviceIds = emptySet()
+        val startBtId = currentState().activeOutput?.takeIf {
+            it.kind == com.jayanth.hearit.core.common.model.AudioOutputKind.BLUETOOTH
+        }?.id
+        com.jayanth.hearit.wear.WearDataLayerSync.syncMultipointStatus(
+            this,
+            isCapable = sessionStore.isMultipointCapableFor(startBtId),
+            isPaused = false,
+        )
         startInForeground()
         // Publish before the first tick so the dashboard shows Active immediately (P12).
         serviceStatus.markRunning()
@@ -672,6 +685,7 @@ class AnnouncementService : Service(), NotificationSink {
         abandonAudioFocus(immediate = true)
         engine.shutdown()
         HearItLogger.info(LogCategory.SERVICE, "AnnouncementService destroyed")
+        com.jayanth.hearit.wear.WearDataLayerSync.syncMultipointStatus(this, isCapable = false, isPaused = false)
         super.onDestroy()
     }
 
@@ -927,7 +941,12 @@ class AnnouncementService : Service(), NotificationSink {
                             pendingInterruptionReason = when (action.reason) {
                                 AnnouncementPipeline.StopReason.OUTPUT_LOST -> SkipReason.INTERRUPTED_AUDIO_LOST
                                 AnnouncementPipeline.StopReason.DEVICE_SILENT -> SkipReason.MUTED
-                                AnnouncementPipeline.StopReason.ELIGIBILITY_LOST -> SkipReason.INTERRUPTED_USER
+                                AnnouncementPipeline.StopReason.ELIGIBILITY_LOST -> when {
+                                    state.isCallActive -> SkipReason.CALL_ACTIVE
+                                    state.isDndActive -> SkipReason.DND
+                                    state.screenOn -> SkipReason.SCREEN_ON
+                                    else -> SkipReason.OUTPUT_NOT_ALLOWED
+                                }
                             }
                             engine.stop()
                         }
@@ -1014,11 +1033,41 @@ class AnnouncementService : Service(), NotificationSink {
         if (state.isDndActive && eligibility.respectDnd) return
         if (!isAudioOutputAllowed(state.activeOutput, eligibility.audioOutput)) return
 
+        val currentHour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        if (currentHour !in sessionStore.checkinStartHour until sessionStore.checkinEndHour) return
+
+        val outputCheckinAllowed = when (state.activeOutput?.kind) {
+            com.jayanth.hearit.core.common.model.AudioOutputKind.BLUETOOTH ->
+                sessionStore.isCheckinEnabledForBluetooth(state.activeOutput?.id)
+            com.jayanth.hearit.core.common.model.AudioOutputKind.WIRED ->
+                sessionStore.isCheckinWiredEnabled
+            else -> false
+        }
+        if (!outputCheckinAllowed) return
+
         lastPeriodicCheckinElapsed = nowElapsed
-        val needTime = sessionStore.periodicCheckinAnnounceTime
-        val needPhoneBattery = sessionStore.periodicCheckinAnnounceBattery
-        val needEarphonesBattery = sessionStore.periodicCheckinAnnounceEarphonesBattery
-        val needSummary = sessionStore.periodicCheckinAnnounceSummary
+        val activeBtId = if (state.activeOutput?.kind == com.jayanth.hearit.core.common.model.AudioOutputKind.BLUETOOTH) {
+            state.activeOutput?.id
+        } else {
+            null
+        }
+        val needTime = if (activeBtId != null) {
+            sessionStore.isCheckinOptionEnabledForBluetooth(activeBtId, "time")
+        } else {
+            sessionStore.periodicCheckinAnnounceTime
+        }
+        val needPhoneBattery = if (activeBtId != null) {
+            sessionStore.isCheckinOptionEnabledForBluetooth(activeBtId, "phone")
+        } else {
+            sessionStore.periodicCheckinAnnounceBattery
+        }
+        val needEarphonesBattery = activeBtId != null &&
+            sessionStore.isCheckinOptionEnabledForBluetooth(activeBtId, "headset")
+        val needSummary = if (activeBtId != null) {
+            sessionStore.isCheckinOptionEnabledForBluetooth(activeBtId, "summary")
+        } else {
+            sessionStore.periodicCheckinAnnounceSummary
+        }
 
         serviceScope.launch {
             val todayStart = java.util.Calendar.getInstance().apply {
@@ -1248,6 +1297,7 @@ class AnnouncementService : Service(), NotificationSink {
             isSpeaking = pipeline.isSpeaking,
             pendingCount = pipeline.pendingCount,
             hasLastAnnouncement = isLastAnnouncementFresh(),
+            isMultipointPaused = isActiveBluetoothMultipointBusy(),
         )
         updateNotification()
     }

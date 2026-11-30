@@ -132,6 +132,7 @@ class AnnouncementQueue(
 
     /** Announced-key memory for dedup; entries are forgotten after the expiry window (ADR-019). */
     private val announcedAt = mutableMapOf<String, Long>()
+    private val announcedContent = mutableMapOf<String, Pair<String?, String>>()
 
     private var nextSeq = 0L
     private var nextAnnouncementId = 0L
@@ -192,13 +193,20 @@ class AnnouncementQueue(
 
         if (snapshot.isUpdate && !settings.repeatNotificationUpdates) {
             val lastAnnounced = announcedAt[snapshot.key]
-            if (lastAnnounced != null && now - lastAnnounced < settings.expiryMillis) {
+            val lastContent = announcedContent[snapshot.key]
+            val isSameContent = lastContent == null ||
+                (lastContent.first == snapshot.sender && lastContent.second == snapshot.messageText)
+            if (lastAnnounced != null && now - lastAnnounced < settings.expiryMillis && isSameContent) {
                 events += QueueEvent.Deduplicated(snapshot)
                 return events
             }
         }
 
-        val existingIndex = pending.indexOfFirst { it.snapshot.key == snapshot.key }
+        val existingIndex = pending.indexOfFirst {
+            it.snapshot.key == snapshot.key &&
+                it.snapshot.sender == snapshot.sender &&
+                it.snapshot.messageText == snapshot.messageText
+        }
         if (existingIndex >= 0) {
             val existing = pending[existingIndex]
             pending[existingIndex] = existing.copy(snapshot = snapshot, priority = priority)
@@ -329,6 +337,7 @@ class AnnouncementQueue(
         selection.second.forEach { item ->
             pending.remove(item)
             announcedAt[item.snapshot.key] = now
+            announcedContent[item.snapshot.key] = item.snapshot.sender to item.snapshot.messageText
         }
         lastSelection = null
         return events
@@ -347,6 +356,7 @@ class AnnouncementQueue(
         speakingItems = emptyList()
         entries.forEach { entry ->
             announcedAt.remove(entry.snapshot.key)
+            announcedContent.remove(entry.snapshot.key)
             if (pending.none { it.snapshot.key == entry.snapshot.key }) {
                 pending += entry
             }
@@ -397,7 +407,11 @@ class AnnouncementQueue(
             expiredHeld.forEach { events += QueueEvent.Expired(it.snapshot) }
         }
 
-        announcedAt.entries.removeAll { now - it.value >= settings.expiryMillis }
+        announcedAt.entries.removeAll { (k, ts) ->
+            val expired = now - ts >= settings.expiryMillis
+            if (expired) announcedContent.remove(k)
+            expired
+        }
         return events
     }
 
