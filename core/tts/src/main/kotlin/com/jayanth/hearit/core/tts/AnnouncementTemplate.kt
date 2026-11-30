@@ -195,21 +195,47 @@ object AnnouncementTemplate {
             val isGroup = !first.groupTitle.isNullOrBlank()
             val polish = SmartContentCleaner.messagingPolishConfigFor(packageName)
             val order = if (isGroup) polish.groupOrder else polish.normalOrder
-            val displaySender = if (isGroup && polish.groupSenderMaxWords != null && polish.groupSenderMaxWords!! > 0) {
-                first.senderSubject.split(Regex("\\s+")).filter { it.isNotBlank() }.take(polish.groupSenderMaxWords!!).joinToString(" ")
+            val truncatedGroup = if (isGroup && polish.groupSenderMaxWords != null && polish.groupSenderMaxWords!! > 0) {
+                first.groupTitle!!.split(Regex("\\s+"))
+                    .filter { it.isNotBlank() }
+                    .take(polish.groupSenderMaxWords!!)
+                    .joinToString(" ")
+            } else {
+                first.groupTitle
+            }
+            val displaySender = if (isGroup && !truncatedGroup.isNullOrBlank()) {
+                "${first.sender} in $truncatedGroup"
             } else {
                 first.senderSubject
             }
 
-            if (order == AnnouncementOrder.BODY_FIRST &&
+            val isActionPhrase = isActionPhraseSender(packageName, first.sender)
+
+            if (order == AnnouncementOrder.MEMBER_BODY_GROUP &&
+                isGroup &&
+                format.includeMessage && first.message.isNotEmpty() &&
+                format.includeSender && first.sender.isNotEmpty()
+            ) {
+                val memberText = when {
+                    first.delayedMins != null -> "${first.sender} sent ${first.delayedMins} minutes ago:"
+                    isActionPhrase -> "${first.sender},"
+                    else -> "${first.sender} says,"
+                }
+                sections += AnnouncementSection(SectionKind.SENDER, memberText)
+                sections += AnnouncementSection(SectionKind.MESSAGE, first.message)
+                if (!truncatedGroup.isNullOrBlank()) {
+                    sections += AnnouncementSection(SectionKind.SENDER, "in $truncatedGroup.")
+                }
+            } else if (order == AnnouncementOrder.BODY_FIRST &&
                 format.includeMessage && first.message.isNotEmpty() &&
                 format.includeSender && first.sender.isNotEmpty()
             ) {
                 sections += AnnouncementSection(SectionKind.MESSAGE, first.message)
-                val senderText = if (first.delayedMins != null) {
-                    "from $displaySender, sent ${first.delayedMins} minutes ago."
-                } else {
-                    "from $displaySender."
+                val senderText = when {
+                    first.delayedMins != null && isActionPhrase -> "$displaySender, ${first.delayedMins} minutes ago."
+                    first.delayedMins != null -> "from $displaySender, sent ${first.delayedMins} minutes ago."
+                    isActionPhrase -> "$displaySender."
+                    else -> "from $displaySender."
                 }
                 sections += AnnouncementSection(SectionKind.SENDER, senderText)
             } else {
@@ -219,6 +245,8 @@ object AnnouncementTemplate {
                             "$displaySender sent ${first.delayedMins} minutes ago:"
                         first.delayedMins != null ->
                             "$displaySender sent ${first.delayedMins} minutes ago."
+                        format.includeMessage && first.message.isNotEmpty() && isActionPhrase ->
+                            "$displaySender:"
                         format.includeMessage && first.message.isNotEmpty() ->
                             "$displaySender says,"
                         else ->
@@ -313,7 +341,18 @@ object AnnouncementTemplate {
             return ResolvedSnapshotContent(rawSender, rawGroup, rawMessage)
         }
 
-        // Inline format 1: sender itself is "Group Name: Sender Name"
+        // Inline format 1a (Teams): sender is "Member in Group/Channel"
+        // Must run before INLINE_GROUP_SENDER_REGEX because channel names often contain colons (e.g. "DSM: SmartPole...").
+        val inSplitIdx = rawSender.indexOf(" in ")
+        if (inSplitIdx > 0) {
+            val member = rawSender.substring(0, inSplitIdx).trim()
+            val group = rawSender.substring(inSplitIdx + 4).trim()
+            if (member.isNotEmpty() && group.isNotEmpty()) {
+                return ResolvedSnapshotContent(member, group, rawMessage)
+            }
+        }
+
+        // Inline format 1b: sender itself is "Group Name: Sender Name"
         val colonSplitSender = INLINE_GROUP_SENDER_REGEX.matchEntire(rawSender)
         if (colonSplitSender != null) {
             val group = colonSplitSender.groupValues[1].trim()
@@ -350,6 +389,14 @@ object AnnouncementTemplate {
 
         return ResolvedSnapshotContent(rawSender, null, rawMessage)
     }
+
+    private fun isActionPhraseSender(packageName: String, sender: String): Boolean {
+        if (packageName != "com.microsoft.teams" || sender.isBlank()) return false
+        return TEAMS_ACTION_SENDER_REGEX.containsMatchIn(sender.trim())
+    }
+
+    private val TEAMS_ACTION_SENDER_REGEX =
+        Regex("\\b(reacted to your message|mentioned you|replied to (?:you|your message))$", RegexOption.IGNORE_CASE)
 
     private val INLINE_GROUP_SENDER_REGEX = Regex("^([^:]{2,40}):\\s+([^:]{1,40})$")
     private val INLINE_MEMBER_MESSAGE_REGEX = Regex("^([A-Za-z][A-Za-z0-9 ._'-]{1,28}):\\s+(.+)$")

@@ -174,6 +174,7 @@ data class MediaReplacementRule(
 enum class AnnouncementOrder {
     SENDER_FIRST,
     BODY_FIRST,
+    MEMBER_BODY_GROUP,
 }
 
 data class MessagingPolishConfig(

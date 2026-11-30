@@ -2317,6 +2317,7 @@ private fun AppSettingsScreen(
                             val polishConfig = state.messagingPolish.override ?: state.messagingPolish.global
                             PerAppAnnouncementOrderCard(
                                 config = polishConfig,
+                                isMessaging = state.category == AppCategory.MESSAGING,
                                 onUpdate = onUpdateAnnouncementOrder,
                             )
                             PerAppCategoryIntelligenceCard(
@@ -3708,6 +3709,7 @@ fun FilterTypeInfoRow(type: String, description: String) {
 @Composable
 private fun PerAppAnnouncementOrderCard(
     config: com.jayanth.hearit.core.common.model.MessagingPolishConfig,
+    isMessaging: Boolean,
     onUpdate: (com.jayanth.hearit.core.common.model.AnnouncementOrder, com.jayanth.hearit.core.common.model.AnnouncementOrder, Int?) -> Unit,
 ) {
     Card(
@@ -3754,43 +3756,46 @@ private fun PerAppAnnouncementOrderCard(
                 }
             }
 
-            Text(
-                text = "Group messages",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    com.jayanth.hearit.core.common.model.AnnouncementOrder.SENDER_FIRST to "Sender first",
-                    com.jayanth.hearit.core.common.model.AnnouncementOrder.BODY_FIRST to "Body first",
-                ).forEach { (order, label) ->
-                    FilterChip(
-                        selected = config.groupOrder == order,
-                        onClick = { onUpdate(config.normalOrder, order, config.groupSenderMaxWords) },
-                        label = { Text(label, maxLines = 1, softWrap = false) },
-                    )
+            if (isMessaging) {
+                Text(
+                    text = "Group messages",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        com.jayanth.hearit.core.common.model.AnnouncementOrder.SENDER_FIRST to "Sender first",
+                        com.jayanth.hearit.core.common.model.AnnouncementOrder.BODY_FIRST to "Body first",
+                        com.jayanth.hearit.core.common.model.AnnouncementOrder.MEMBER_BODY_GROUP to "Member → Body → Group",
+                    ).forEach { (order, label) ->
+                        FilterChip(
+                            selected = config.groupOrder == order,
+                            onClick = { onUpdate(config.normalOrder, order, config.groupSenderMaxWords) },
+                            label = { Text(label, maxLines = 1, softWrap = false) },
+                        )
+                    }
                 }
-            }
 
-            Text(
-                text = "Group sender length",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    null to "All",
-                    2 to "2 words",
-                    3 to "3 words",
-                    4 to "4 words",
-                ).forEach { (words, label) ->
-                    FilterChip(
-                        selected = config.groupSenderMaxWords == words,
-                        onClick = { onUpdate(config.normalOrder, config.groupOrder, words) },
-                        label = { Text(label, maxLines = 1, softWrap = false) },
-                    )
+                Text(
+                    text = "Group sender length",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        null to "All",
+                        2 to "2 words",
+                        3 to "3 words",
+                        4 to "4 words",
+                    ).forEach { (words, label) ->
+                        FilterChip(
+                            selected = config.groupSenderMaxWords == words,
+                            onClick = { onUpdate(config.normalOrder, config.groupOrder, words) },
+                            label = { Text(label, maxLines = 1, softWrap = false) },
+                        )
+                    }
                 }
             }
         }
