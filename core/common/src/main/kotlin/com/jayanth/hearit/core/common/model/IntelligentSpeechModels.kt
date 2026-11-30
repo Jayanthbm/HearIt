@@ -171,15 +171,29 @@ data class MediaReplacementRule(
  *
  * [enabled] == null means inherit the default behavior (enabled for messaging apps).
  */
+enum class AnnouncementOrder {
+    SENDER_FIRST,
+    BODY_FIRST,
+}
+
 data class MessagingPolishConfig(
     val enabled: Boolean? = null,
     val extraNoiseRules: List<SyncNoiseRule> = emptyList(),
     val mediaMappings: List<MediaReplacementRule> = emptyList(),
     val hideNoisePhraseMatches: Boolean = true,
+    val normalOrder: AnnouncementOrder = AnnouncementOrder.SENDER_FIRST,
+    val groupOrder: AnnouncementOrder = AnnouncementOrder.SENDER_FIRST,
+    val groupSenderMaxWords: Int? = null,
 ) {
     val extraNoisePhrases: List<String> get() = extraNoiseRules.map { it.phrase }
     val inheritsEveryValue: Boolean
-        get() = enabled == null && extraNoiseRules.isEmpty() && mediaMappings.isEmpty() && hideNoisePhraseMatches
+        get() = enabled == null &&
+            extraNoiseRules.isEmpty() &&
+            mediaMappings.isEmpty() &&
+            hideNoisePhraseMatches &&
+            normalOrder == AnnouncementOrder.SENDER_FIRST &&
+            groupOrder == AnnouncementOrder.SENDER_FIRST &&
+            groupSenderMaxWords == null
 }
 
 /** Built-in starter presets for active intelligence features. */

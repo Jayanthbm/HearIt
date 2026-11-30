@@ -10,6 +10,7 @@ import com.jayanth.hearit.core.common.model.AudioOutputSettings
 import com.jayanth.hearit.core.common.model.EligibilitySettings
 import com.jayanth.hearit.core.common.model.MatchTarget
 import com.jayanth.hearit.core.common.model.MediaReplacementRule
+import com.jayanth.hearit.core.common.model.AnnouncementOrder
 import com.jayanth.hearit.core.common.model.MessagingPolishConfig
 import com.jayanth.hearit.core.common.model.SyncNoiseRule
 import com.jayanth.hearit.core.common.model.HistorySettings
@@ -137,6 +138,9 @@ object SettingsCodec {
     private const val APP_MSG_NOISE = "intel.msg.noise"
     private const val APP_MSG_MEDIA = "intel.msg.media"
     private const val APP_MSG_NOISE_HISTORY = "intel.msg.noise.history"
+    private const val APP_MSG_NORMAL_ORDER = "intel.msg.normalOrder"
+    private const val APP_MSG_GROUP_ORDER = "intel.msg.groupOrder"
+    private const val APP_MSG_GROUP_SENDER_WORDS = "intel.msg.groupSenderMaxWords"
     private const val APP_AUTO_DISMISS = "elig.autoDismiss"
     private const val APP_SPEECH_RATE = "speech.rate"
     private const val APP_SPEECH_PITCH = "speech.pitch"
@@ -322,6 +326,15 @@ object SettingsCodec {
         messaging.enabled?.let { values[prefix + APP_MSG_ENABLED] = it.toString() }
         if (!messaging.hideNoisePhraseMatches) {
             values[prefix + APP_MSG_NOISE_HISTORY] = "false"
+        }
+        if (messaging.normalOrder != AnnouncementOrder.SENDER_FIRST) {
+            values[prefix + APP_MSG_NORMAL_ORDER] = messaging.normalOrder.name
+        }
+        if (messaging.groupOrder != AnnouncementOrder.SENDER_FIRST) {
+            values[prefix + APP_MSG_GROUP_ORDER] = messaging.groupOrder.name
+        }
+        messaging.groupSenderMaxWords?.let { words ->
+            values[prefix + APP_MSG_GROUP_SENDER_WORDS] = words.toString()
         }
         if (messaging.extraNoiseRules.isNotEmpty()) {
             val encoded = messaging.extraNoiseRules.map { rule ->
@@ -581,6 +594,9 @@ object SettingsCodec {
             messagingPolish = MessagingPolishConfig(
                 enabled = string(APP_MSG_ENABLED)?.toBooleanStrictOrNull(),
                 hideNoisePhraseMatches = string(APP_MSG_NOISE_HISTORY)?.toBooleanStrictOrNull() ?: true,
+                normalOrder = string(APP_MSG_NORMAL_ORDER)?.enumOrNull<AnnouncementOrder>() ?: AnnouncementOrder.SENDER_FIRST,
+                groupOrder = string(APP_MSG_GROUP_ORDER)?.enumOrNull<AnnouncementOrder>() ?: AnnouncementOrder.SENDER_FIRST,
+                groupSenderMaxWords = string(APP_MSG_GROUP_SENDER_WORDS)?.toIntOrNull(),
                 extraNoiseRules = splitList(string(APP_MSG_NOISE)).mapNotNull { entry ->
                     val parts = entry.split(FIELD_SEPARATOR)
                     val phrase = parts[0].trim()

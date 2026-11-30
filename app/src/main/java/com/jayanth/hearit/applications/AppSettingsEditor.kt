@@ -1,5 +1,6 @@
 package com.jayanth.hearit.applications
 
+import com.jayanth.hearit.core.common.model.AnnouncementOrder
 import com.jayanth.hearit.core.common.model.AppCategoryChoice
 import com.jayanth.hearit.core.common.model.IntelligencePresets
 import com.jayanth.hearit.core.common.model.MatchTarget
@@ -78,6 +79,36 @@ object AppSettingsEditor {
         speechRate: Float?,
     ): HearItSettings = updateOverride(settings, packageName) { override ->
         override.copy(speech = override.speech.copy(speechRate = speechRate))
+    }
+
+    fun setAnnouncementOrder(
+        settings: HearItSettings,
+        packageName: String,
+        normalOrder: AnnouncementOrder,
+        groupOrder: AnnouncementOrder,
+        groupSenderMaxWords: Int?,
+    ): HearItSettings = updateOverride(settings, packageName) { override ->
+        override.copy(
+            messagingPolish = override.messagingPolish.copy(
+                normalOrder = normalOrder,
+                groupOrder = groupOrder,
+                groupSenderMaxWords = groupSenderMaxWords,
+            ),
+        )
+    }
+
+    /** Sets or clears per-app OTP/verification-code skip override (null = inherit global). */
+    fun setSkipOtp(
+        settings: HearItSettings,
+        packageName: String,
+        skipOtp: Boolean?,
+    ): HearItSettings = updateOverride(settings, packageName) { override ->
+        val updatedPrivacy = if (skipOtp == null) {
+            null
+        } else {
+            (override.eligibility.privacy ?: settings.eligibility.privacy).copy(skipOtp = skipOtp)
+        }
+        override.copy(eligibility = override.eligibility.copy(privacy = updatedPrivacy))
     }
 
     /** Sets or clears per-app pitch override (#6; null = inherit global). */
@@ -369,6 +400,7 @@ object AppSettingsEditor {
                 Inherited(override.eligibility.queueDuringCall, settings.eligibility.queueDuringCall),
             audioFocus = Inherited(override.eligibility.audioFocus, settings.eligibility.audioFocus),
             keywordFilter = Inherited(override.eligibility.keywordFilter, settings.eligibility.keywordFilter),
+            skipOtp = Inherited(override.eligibility.privacy?.skipOtp, settings.eligibility.privacy.skipOtp),
             messagingPolish = Inherited(
                 override = if (override.messagingPolish.inheritsEveryValue) null else override.messagingPolish,
                 global = MessagingPolishConfig(),

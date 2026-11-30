@@ -99,6 +99,7 @@ data class AppSettingsUiState(
     val audioFocus: Inherited<AudioFocusPolicy> = Inherited(null, AudioFocusPolicy.DUCK),
     val keywordFilter: Inherited<KeywordFilterSettings> =
         Inherited(null, KeywordFilterSettings()),
+    val skipOtp: Inherited<Boolean> = Inherited(null, true),
     val messagingPolish: Inherited<MessagingPolishConfig> =
         Inherited(null, MessagingPolishConfig()),
     val recentHistory: List<HistoryEntry> = emptyList(),

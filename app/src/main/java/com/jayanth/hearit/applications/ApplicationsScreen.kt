@@ -280,6 +280,8 @@ fun ApplicationsRoute(
                     onRemoveFilter = viewModel::onRemoveFilter,
                     onFilterModeChanged = viewModel::onFilterModeChanged,
                     onToggleFilterEnabled = viewModel::onToggleFilterEnabled,
+                    onSetSkipOtp = viewModel::onSetSkipOtp,
+                    onUpdateAnnouncementOrder = viewModel::onUpdateAnnouncementOrder,
                     onResetToGlobal = viewModel::onResetToGlobal,
                     onPlayHistoryEntry = viewModel::onPlayHistoryEntry,
                     onStopPlaying = viewModel::onStopPlaying,
@@ -930,6 +932,8 @@ private fun AppSettingsScreen(
     onRemoveFilter: (String) -> Unit,
     onFilterModeChanged: (KeywordMatchMode) -> Unit,
     onToggleFilterEnabled: (Boolean) -> Unit,
+    onSetSkipOtp: (Boolean?) -> Unit,
+    onUpdateAnnouncementOrder: (com.jayanth.hearit.core.common.model.AnnouncementOrder, com.jayanth.hearit.core.common.model.AnnouncementOrder, Int?) -> Unit,
     onResetToGlobal: () -> Unit,
     onPlayHistoryEntry: (HistoryEntry) -> Unit,
     onStopPlaying: () -> Unit,
@@ -2010,6 +2014,58 @@ private fun AppSettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     if (state.enabled) {
+                        // Privacy & OTP Filter Card
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Skip verification codes (OTP)",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = if (state.skipOtp.override != null) {
+                                                "Custom setting for this app."
+                                            } else {
+                                                "Inheriting global setting."
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Switch(
+                                        checked = state.skipOtp.effective,
+                                        onCheckedChange = { onSetSkipOtp(it) },
+                                    )
+                                }
+                                if (state.skipOtp.override != null) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    TextButton(
+                                        onClick = { onSetSkipOtp(null) },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    ) {
+                                        Text("Reset to global default")
+                                    }
+                                }
+                            }
+                        }
+
                         // Content & Notification Filters Card
                         val filterSettings = state.keywordFilter.effective
                     Card(
@@ -2258,6 +2314,11 @@ private fun AppSettingsScreen(
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
+                            val polishConfig = state.messagingPolish.override ?: state.messagingPolish.global
+                            PerAppAnnouncementOrderCard(
+                                config = polishConfig,
+                                onUpdate = onUpdateAnnouncementOrder,
+                            )
                             PerAppCategoryIntelligenceCard(
                                 state = state,
                                 onMessagingPolishEnabledChanged = onMessagingPolishEnabledChanged,
@@ -3643,6 +3704,98 @@ fun FilterTypeInfoRow(type: String, description: String) {
     }
 }
 
+
+@Composable
+private fun PerAppAnnouncementOrderCard(
+    config: com.jayanth.hearit.core.common.model.MessagingPolishConfig,
+    onUpdate: (com.jayanth.hearit.core.common.model.AnnouncementOrder, com.jayanth.hearit.core.common.model.AnnouncementOrder, Int?) -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "Announcement order",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "Choose whether to speak the sender or message body first.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+            )
+
+            Text(
+                text = "Normal messages",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    com.jayanth.hearit.core.common.model.AnnouncementOrder.SENDER_FIRST to "Sender first",
+                    com.jayanth.hearit.core.common.model.AnnouncementOrder.BODY_FIRST to "Body first",
+                ).forEach { (order, label) ->
+                    FilterChip(
+                        selected = config.normalOrder == order,
+                        onClick = { onUpdate(order, config.groupOrder, config.groupSenderMaxWords) },
+                        label = { Text(label, maxLines = 1, softWrap = false) },
+                    )
+                }
+            }
+
+            Text(
+                text = "Group messages",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    com.jayanth.hearit.core.common.model.AnnouncementOrder.SENDER_FIRST to "Sender first",
+                    com.jayanth.hearit.core.common.model.AnnouncementOrder.BODY_FIRST to "Body first",
+                ).forEach { (order, label) ->
+                    FilterChip(
+                        selected = config.groupOrder == order,
+                        onClick = { onUpdate(config.normalOrder, order, config.groupSenderMaxWords) },
+                        label = { Text(label, maxLines = 1, softWrap = false) },
+                    )
+                }
+            }
+
+            Text(
+                text = "Group sender length",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    null to "All",
+                    2 to "2 words",
+                    3 to "3 words",
+                    4 to "4 words",
+                ).forEach { (words, label) ->
+                    FilterChip(
+                        selected = config.groupSenderMaxWords == words,
+                        onClick = { onUpdate(config.normalOrder, config.groupOrder, words) },
+                        label = { Text(label, maxLines = 1, softWrap = false) },
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun PerAppCategoryIntelligenceCard(

@@ -1,5 +1,6 @@
 package com.jayanth.hearit.core.tts
 
+import com.jayanth.hearit.core.common.model.AnnouncementOrder
 import com.jayanth.hearit.core.common.model.AppCategory
 import com.jayanth.hearit.core.common.model.NotificationSnapshot
 
@@ -191,24 +192,46 @@ object AnnouncementTemplate {
                 sections += AnnouncementSection(SectionKind.MESSAGE_COUNT, "${activeSnapshots.size} messages.")
             }
 
-            if (format.includeSender && first.sender.isNotEmpty()) {
-                val text = when {
-                    first.delayedMins != null && format.includeMessage && first.message.isNotEmpty() ->
-                        "${first.senderSubject} sent ${first.delayedMins} minutes ago:"
-                    first.delayedMins != null ->
-                        "${first.senderSubject} sent ${first.delayedMins} minutes ago."
-                    format.includeMessage && first.message.isNotEmpty() ->
-                        "${first.senderSubject} says,"
-                    else ->
-                        "${first.senderSubject}."
-                }
-                sections += AnnouncementSection(SectionKind.SENDER, text)
-            } else if (first.delayedMins != null && format.includeMessage && first.message.isNotEmpty()) {
-                sections += AnnouncementSection(SectionKind.SENDER, "Sent ${first.delayedMins} minutes ago:")
+            val isGroup = !first.groupTitle.isNullOrBlank()
+            val polish = SmartContentCleaner.messagingPolishConfigFor(packageName)
+            val order = if (isGroup) polish.groupOrder else polish.normalOrder
+            val displaySender = if (isGroup && polish.groupSenderMaxWords != null && polish.groupSenderMaxWords!! > 0) {
+                first.senderSubject.split(Regex("\\s+")).filter { it.isNotBlank() }.take(polish.groupSenderMaxWords!!).joinToString(" ")
+            } else {
+                first.senderSubject
             }
 
-            if (format.includeMessage && first.message.isNotEmpty()) {
+            if (order == AnnouncementOrder.BODY_FIRST &&
+                format.includeMessage && first.message.isNotEmpty() &&
+                format.includeSender && first.sender.isNotEmpty()
+            ) {
                 sections += AnnouncementSection(SectionKind.MESSAGE, first.message)
+                val senderText = if (first.delayedMins != null) {
+                    "from $displaySender, sent ${first.delayedMins} minutes ago."
+                } else {
+                    "from $displaySender."
+                }
+                sections += AnnouncementSection(SectionKind.SENDER, senderText)
+            } else {
+                if (format.includeSender && first.sender.isNotEmpty()) {
+                    val text = when {
+                        first.delayedMins != null && format.includeMessage && first.message.isNotEmpty() ->
+                            "$displaySender sent ${first.delayedMins} minutes ago:"
+                        first.delayedMins != null ->
+                            "$displaySender sent ${first.delayedMins} minutes ago."
+                        format.includeMessage && first.message.isNotEmpty() ->
+                            "$displaySender says,"
+                        else ->
+                            "$displaySender."
+                    }
+                    sections += AnnouncementSection(SectionKind.SENDER, text)
+                } else if (first.delayedMins != null && format.includeMessage && first.message.isNotEmpty()) {
+                    sections += AnnouncementSection(SectionKind.SENDER, "Sent ${first.delayedMins} minutes ago:")
+                }
+
+                if (format.includeMessage && first.message.isNotEmpty()) {
+                    sections += AnnouncementSection(SectionKind.MESSAGE, first.message)
+                }
             }
             idx++
         }

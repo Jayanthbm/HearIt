@@ -702,6 +702,22 @@ class ApplicationsViewModel @Inject constructor(
         }
     }
 
+    fun onSetSkipOtp(skipOtp: Boolean?) {
+        updateSelected { settings, packageName ->
+            AppSettingsEditor.setSkipOtp(settings, packageName, skipOtp)
+        }
+    }
+
+    fun onUpdateAnnouncementOrder(
+        normalOrder: com.jayanth.hearit.core.common.model.AnnouncementOrder,
+        groupOrder: com.jayanth.hearit.core.common.model.AnnouncementOrder,
+        groupSenderMaxWords: Int?,
+    ) {
+        updateSelected { settings, packageName ->
+            AppSettingsEditor.setAnnouncementOrder(settings, packageName, normalOrder, groupOrder, groupSenderMaxWords)
+        }
+    }
+
     fun onPriorityChanged(priority: AppPriority?) {
         updateSelected { settings, packageName ->
             AppSettingsEditor.setPriority(settings, packageName, priority)
