@@ -248,11 +248,29 @@ object SmartContentCleaner {
             return CleanedMessage("", suppress = true, skipHistory = messagingConfig.hideSkippedMediaFromHistory)
         }
 
-        // 0c. Teams call notifications ("Incoming call", "Group call") are already full-screen calls
+        // 0c. Teams/WhatsApp call notifications are already full-screen/ongoing calls
         if (packageName == "com.microsoft.teams" &&
             (result.equals("Incoming call", ignoreCase = true) || result.equals("Group call", ignoreCase = true))
         ) {
             return CleanedMessage("", suppress = true, skipHistory = messagingConfig.hideNoisePhraseMatches)
+        }
+        if (packageName == "com.whatsapp" &&
+            (result.equals("Ongoing video call", ignoreCase = true) || result.equals("Ongoing voice call", ignoreCase = true))
+        ) {
+            return CleanedMessage("", suppress = true, skipHistory = messagingConfig.hideNoisePhraseMatches)
+        }
+
+        // 0d. Blinkit live-tracking status-change dedup (skip repeated minute-by-minute countdowns)
+        if (packageName == "com.grofers.customerapp" && isBlinkitTrackingSender(sender)) {
+            val now = System.currentTimeMillis()
+            val isMilestone = sender?.trim()?.equals("Arriving in 1 min", ignoreCase = true) == true ||
+                sender?.trim()?.equals("Almost at your doorstep", ignoreCase = true) == true
+            val withinWindow = (now - lastBlinkitStatusAtMillis) < 60 * 60_000L
+            if (!isMilestone && withinWindow && result.equals(lastBlinkitStatus, ignoreCase = true)) {
+                return CleanedMessage("", suppress = true, skipHistory = true)
+            }
+            lastBlinkitStatus = result
+            lastBlinkitStatusAtMillis = now
         }
 
         // 1. Sync/background noise suppression (checking body, sender, or both):
@@ -759,6 +777,16 @@ object SmartContentCleaner {
         return chunks.joinToString(", ") { chunk ->
             chunk.toCharArray().joinToString(" ")
         }
+    }
+
+    @Volatile private var lastBlinkitStatus: String? = null
+    @Volatile private var lastBlinkitStatusAtMillis: Long = 0L
+
+    private fun isBlinkitTrackingSender(sender: String?): Boolean {
+        val s = sender?.trim().orEmpty()
+        return s.startsWith("Arriving in ", ignoreCase = true) ||
+            s.startsWith("Arrived in ", ignoreCase = true) ||
+            s.equals("Almost at your doorstep", ignoreCase = true)
     }
 
     private fun formatMonthYears(input: String): String =

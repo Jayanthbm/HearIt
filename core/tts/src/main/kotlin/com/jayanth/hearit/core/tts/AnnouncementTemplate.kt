@@ -394,8 +394,15 @@ object AnnouncementTemplate {
     }
 
     private fun isActionPhraseSender(packageName: String, sender: String): Boolean {
-        if (packageName != "com.microsoft.teams" || sender.isBlank()) return false
-        return TEAMS_ACTION_SENDER_REGEX.containsMatchIn(sender.trim())
+        if (sender.isBlank()) return false
+        val trimmed = sender.trim()
+        return when (packageName) {
+            "com.microsoft.teams" -> TEAMS_ACTION_SENDER_REGEX.containsMatchIn(trimmed)
+            "com.grofers.customerapp" -> trimmed.startsWith("Arriving in ", ignoreCase = true) ||
+                trimmed.startsWith("Arrived in ", ignoreCase = true) ||
+                trimmed.equals("Almost at your doorstep", ignoreCase = true)
+            else -> false
+        }
     }
 
     private fun normalizePackageActionBody(packageName: String, message: String): String {

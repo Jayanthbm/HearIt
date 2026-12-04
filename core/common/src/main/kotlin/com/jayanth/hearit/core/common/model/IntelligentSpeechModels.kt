@@ -260,6 +260,7 @@ object IntelligencePresets {
         SyncNoiseRule(phrase = "Sending video", target = MatchTarget.BOTH),
         SyncNoiseRule(phrase = "Checking for new calls", target = MatchTarget.BOTH),
         SyncNoiseRule(phrase = "Ongoing voice call", target = MatchTarget.BOTH),
+        SyncNoiseRule(phrase = "Ongoing video call", target = MatchTarget.BOTH),
     )
 
     val MESSAGES_SYNC_NOISE: List<SyncNoiseRule> = listOf(
