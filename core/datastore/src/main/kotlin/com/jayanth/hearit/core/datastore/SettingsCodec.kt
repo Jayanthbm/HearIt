@@ -141,6 +141,10 @@ object SettingsCodec {
     private const val APP_MSG_NORMAL_ORDER = "intel.msg.normalOrder"
     private const val APP_MSG_GROUP_ORDER = "intel.msg.groupOrder"
     private const val APP_MSG_GROUP_SENDER_WORDS = "intel.msg.groupSenderMaxWords"
+    private const val APP_MSG_SKIP_MEDIA = "intel.msg.skipMedia"
+    private const val APP_MSG_SKIP_MEDIA_NORMAL = "intel.msg.skipMedia.normal"
+    private const val APP_MSG_SKIP_MEDIA_GROUP = "intel.msg.skipMedia.group"
+    private const val APP_MSG_HIDE_MEDIA_HISTORY = "intel.msg.skipMedia.hideHistory"
     private const val APP_AUTO_DISMISS = "elig.autoDismiss"
     private const val APP_SPEECH_RATE = "speech.rate"
     private const val APP_SPEECH_PITCH = "speech.pitch"
@@ -335,6 +339,18 @@ object SettingsCodec {
         }
         messaging.groupSenderMaxWords?.let { words ->
             values[prefix + APP_MSG_GROUP_SENDER_WORDS] = words.toString()
+        }
+        if (messaging.skipMediaOnlyNotifications) {
+            values[prefix + APP_MSG_SKIP_MEDIA] = "true"
+        }
+        if (!messaging.skipMediaInNormalChats) {
+            values[prefix + APP_MSG_SKIP_MEDIA_NORMAL] = "false"
+        }
+        if (!messaging.skipMediaInGroupChats) {
+            values[prefix + APP_MSG_SKIP_MEDIA_GROUP] = "false"
+        }
+        if (!messaging.hideSkippedMediaFromHistory) {
+            values[prefix + APP_MSG_HIDE_MEDIA_HISTORY] = "false"
         }
         if (messaging.extraNoiseRules.isNotEmpty()) {
             val encoded = messaging.extraNoiseRules.map { rule ->
@@ -597,6 +613,10 @@ object SettingsCodec {
                 normalOrder = string(APP_MSG_NORMAL_ORDER)?.enumOrNull<AnnouncementOrder>() ?: AnnouncementOrder.SENDER_FIRST,
                 groupOrder = string(APP_MSG_GROUP_ORDER)?.enumOrNull<AnnouncementOrder>() ?: AnnouncementOrder.SENDER_FIRST,
                 groupSenderMaxWords = string(APP_MSG_GROUP_SENDER_WORDS)?.toIntOrNull(),
+                skipMediaOnlyNotifications = string(APP_MSG_SKIP_MEDIA)?.toBooleanStrictOrNull() ?: false,
+                skipMediaInNormalChats = string(APP_MSG_SKIP_MEDIA_NORMAL)?.toBooleanStrictOrNull() ?: true,
+                skipMediaInGroupChats = string(APP_MSG_SKIP_MEDIA_GROUP)?.toBooleanStrictOrNull() ?: true,
+                hideSkippedMediaFromHistory = string(APP_MSG_HIDE_MEDIA_HISTORY)?.toBooleanStrictOrNull() ?: true,
                 extraNoiseRules = splitList(string(APP_MSG_NOISE)).mapNotNull { entry ->
                     val parts = entry.split(FIELD_SEPARATOR)
                     val phrase = parts[0].trim()

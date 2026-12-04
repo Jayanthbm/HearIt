@@ -185,6 +185,10 @@ data class MessagingPolishConfig(
     val normalOrder: AnnouncementOrder = AnnouncementOrder.SENDER_FIRST,
     val groupOrder: AnnouncementOrder = AnnouncementOrder.SENDER_FIRST,
     val groupSenderMaxWords: Int? = null,
+    val skipMediaOnlyNotifications: Boolean = false,
+    val skipMediaInNormalChats: Boolean = true,
+    val skipMediaInGroupChats: Boolean = true,
+    val hideSkippedMediaFromHistory: Boolean = true,
 ) {
     val extraNoisePhrases: List<String> get() = extraNoiseRules.map { it.phrase }
     val inheritsEveryValue: Boolean
@@ -194,7 +198,11 @@ data class MessagingPolishConfig(
             hideNoisePhraseMatches &&
             normalOrder == AnnouncementOrder.SENDER_FIRST &&
             groupOrder == AnnouncementOrder.SENDER_FIRST &&
-            groupSenderMaxWords == null
+            groupSenderMaxWords == null &&
+            !skipMediaOnlyNotifications &&
+            skipMediaInNormalChats &&
+            skipMediaInGroupChats &&
+            hideSkippedMediaFromHistory
 }
 
 /** Built-in starter presets for active intelligence features. */

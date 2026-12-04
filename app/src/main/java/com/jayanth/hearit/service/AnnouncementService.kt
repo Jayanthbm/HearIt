@@ -914,8 +914,9 @@ class AnnouncementService : Service(), NotificationSink {
             })
         }
 
-        val isMusicActiveNow = audioManager.isMusicActive
-        if (wasMusicActive && !isMusicActiveNow) {
+        // Ignore HearIt's own TTS playback so finishing an announcement doesn't trigger Music Pause Hold.
+        val isMusicActiveNow = audioManager.isMusicActive && currentAction == null
+        if (wasMusicActive && !isMusicActiveNow && currentAction == null) {
             musicPausedAtMillis = SystemClock.elapsedRealtime()
         }
         wasMusicActive = isMusicActiveNow
@@ -923,6 +924,9 @@ class AnnouncementService : Service(), NotificationSink {
         val isMusicHoldActive = sessionStore.isMusicPauseHoldEnabled &&
             (SystemClock.elapsedRealtime() - musicPausedAtMillis < sessionStore.musicPauseHoldDurationMs)
         if (isMusicHoldActive && currentAction == null) {
+            if (pipeline.pendingCount > 0) {
+                HearItLogger.debug(LogCategory.SERVICE, "tickOnce blocked: musicHoldActive (pending=${pipeline.pendingCount})")
+            }
             publishStatus()
             return
         }
@@ -957,11 +961,17 @@ class AnnouncementService : Service(), NotificationSink {
         }
 
         if (sessionStore.isNavigationYieldEnabled && shouldHoldForNavigationGuidance()) {
+            if (pipeline.pendingCount > 0) {
+                HearItLogger.debug(LogCategory.SERVICE, "tickOnce blocked: navigationYield (pending=${pipeline.pendingCount})")
+            }
             publishStatus()
             return
         }
 
         if (isActiveBluetoothMultipointBusy(state)) {
+            if (pipeline.pendingCount > 0) {
+                HearItLogger.debug(LogCategory.SERVICE, "tickOnce blocked: multipointBusy (pending=${pipeline.pendingCount})")
+            }
             publishStatus()
             return
         }

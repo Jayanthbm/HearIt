@@ -151,6 +151,7 @@ import androidx.compose.ui.zIndex
 import com.jayanth.hearit.R
 import com.jayanth.hearit.ui.components.StatusPill
 import com.jayanth.hearit.ui.components.SwipeToDeleteContainer
+import kotlinx.coroutines.launch
 import com.jayanth.hearit.core.common.model.AppCategory
 import com.jayanth.hearit.core.common.model.DefaultAppCategories
 import com.jayanth.hearit.core.common.model.IntelligencePresets
@@ -282,6 +283,10 @@ fun ApplicationsRoute(
                     onToggleFilterEnabled = viewModel::onToggleFilterEnabled,
                     onSetSkipOtp = viewModel::onSetSkipOtp,
                     onUpdateAnnouncementOrder = viewModel::onUpdateAnnouncementOrder,
+                    onSetSkipMediaOnlyNotifications = viewModel::onSetSkipMediaOnlyNotifications,
+                    onSetHideSkippedMediaFromHistory = viewModel::onSetHideSkippedMediaFromHistory,
+                    onSetSkipMediaScope = viewModel::onSetSkipMediaScope,
+                    snackbarHostState = snackbarHostState,
                     onResetToGlobal = viewModel::onResetToGlobal,
                     onPlayHistoryEntry = viewModel::onPlayHistoryEntry,
                     onStopPlaying = viewModel::onStopPlaying,
@@ -934,6 +939,10 @@ private fun AppSettingsScreen(
     onToggleFilterEnabled: (Boolean) -> Unit,
     onSetSkipOtp: (Boolean?) -> Unit,
     onUpdateAnnouncementOrder: (com.jayanth.hearit.core.common.model.AnnouncementOrder, com.jayanth.hearit.core.common.model.AnnouncementOrder, Int?) -> Unit,
+    onSetSkipMediaOnlyNotifications: (Boolean) -> Unit,
+    onSetHideSkippedMediaFromHistory: (Boolean) -> Unit,
+    onSetSkipMediaScope: (Boolean, Boolean) -> Unit,
+    snackbarHostState: SnackbarHostState,
     onResetToGlobal: () -> Unit,
     onPlayHistoryEntry: (HistoryEntry) -> Unit,
     onStopPlaying: () -> Unit,
@@ -2320,6 +2329,17 @@ private fun AppSettingsScreen(
                                 isMessaging = state.category == AppCategory.MESSAGING,
                                 onUpdate = onUpdateAnnouncementOrder,
                             )
+                            if (state.packageName == "com.whatsapp") {
+                                WhatsAppMediaSkipCard(
+                                    skipMedia = polishConfig.skipMediaOnlyNotifications,
+                                    skipNormalChats = polishConfig.skipMediaInNormalChats,
+                                    skipGroupChats = polishConfig.skipMediaInGroupChats,
+                                    hideFromHistory = polishConfig.hideSkippedMediaFromHistory,
+                                    onToggleSkipMedia = onSetSkipMediaOnlyNotifications,
+                                    onSetScope = onSetSkipMediaScope,
+                                    onToggleHideFromHistory = onSetHideSkippedMediaFromHistory,
+                                )
+                            }
                             PerAppCategoryIntelligenceCard(
                                 state = state,
                                 onMessagingPolishEnabledChanged = onMessagingPolishEnabledChanged,
@@ -2335,6 +2355,7 @@ private fun AppSettingsScreen(
                             }
                             PerAppSmartReplacementsCard(
                                 state = state,
+                                snackbarHostState = snackbarHostState,
                                 onSetMessagingMediaMapping = onSetMessagingMediaMapping,
                                 onRemoveMessagingMediaMapping = onRemoveMessagingMediaMapping,
                                 onLoadDefaultMediaMappings = onLoadDefaultMediaMappings,
@@ -3707,6 +3728,99 @@ fun FilterTypeInfoRow(type: String, description: String) {
 
 
 @Composable
+private fun WhatsAppMediaSkipCard(
+    skipMedia: Boolean,
+    skipNormalChats: Boolean,
+    skipGroupChats: Boolean,
+    hideFromHistory: Boolean,
+    onToggleSkipMedia: (Boolean) -> Unit,
+    onSetScope: (Boolean, Boolean) -> Unit,
+    onToggleHideFromHistory: (Boolean) -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Skip media-only notifications",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Skip alerts like \"Sent 4 photos\" or \"Sent 1 video\" without text.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Switch(
+                    checked = skipMedia,
+                    onCheckedChange = onToggleSkipMedia,
+                )
+            }
+            if (skipMedia) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = skipNormalChats,
+                        onClick = { onSetScope(!skipNormalChats, skipGroupChats) },
+                        label = { Text("Normal chats", maxLines = 1, softWrap = false) },
+                    )
+                    FilterChip(
+                        selected = skipGroupChats,
+                        onClick = { onSetScope(skipNormalChats, !skipGroupChats) },
+                        label = { Text("Group chats", maxLines = 1, softWrap = false) },
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Save skipped media to history",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "Keep skipped media alerts in Notification History.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Switch(
+                        checked = !hideFromHistory,
+                        onCheckedChange = { save -> onToggleHideFromHistory(!save) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun PerAppAnnouncementOrderCard(
     config: com.jayanth.hearit.core.common.model.MessagingPolishConfig,
     isMessaging: Boolean,
@@ -4347,11 +4461,13 @@ private fun PerAppSyncNoiseCard(
 @Composable
 private fun PerAppSmartReplacementsCard(
     state: AppSettingsUiState,
+    snackbarHostState: SnackbarHostState,
     onSetMessagingMediaMapping: (String?, String, String, MatchTarget) -> Unit,
     onRemoveMessagingMediaMapping: (String) -> Unit,
     onLoadDefaultMediaMappings: () -> Unit,
     onImportMediaMappings: (List<MediaReplacementRule>) -> Unit,
 ) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val config = state.messagingPolish.effective
     val rules = config.mediaMappings
     var isSearchVisible by remember(state.packageName) { mutableStateOf(false) }
@@ -4545,6 +4661,17 @@ private fun PerAppSmartReplacementsCard(
                                     },
                                     onDismiss = {
                                         onRemoveMessagingMediaMapping(rule.match)
+                                        scope.launch {
+                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                            val res = snackbarHostState.showSnackbar(
+                                                message = "Removed \"${rule.match}\"",
+                                                actionLabel = "Undo",
+                                                duration = androidx.compose.material3.SnackbarDuration.Short,
+                                            )
+                                            if (res == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                                                onSetMessagingMediaMapping(null, rule.match, rule.spokenPhrase, rule.target)
+                                            }
+                                        }
                                     },
                                 )
                             }

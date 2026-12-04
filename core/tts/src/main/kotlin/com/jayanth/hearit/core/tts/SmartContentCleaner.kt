@@ -182,7 +182,7 @@ object SmartContentCleaner {
      */
     fun cleanSender(sender: String?, packageName: String? = null): String? {
         if (sender.isNullOrBlank()) return null
-        val trimmed = sender.trim()
+        val trimmed = sender.trim().replace(Regex("^~[\\u202F\\s]*"), "")
 
         // Per-app placeholder mapping for sender takes priority when matched.
         val senderMapped = normalizeCustomMediaMappingsForPackage(trimmed, packageName, forSender = true)
@@ -217,15 +217,20 @@ object SmartContentCleaner {
     }
 
     /** Returns true if active intelligence rules mark [text] as non-speakable noise or silenced. */
-    fun shouldSuppress(text: String?, packageName: String? = null): Boolean =
-        cleanMessage(text, packageName).suppress
+    fun shouldSuppress(text: String?, packageName: String? = null, isGroup: Boolean = false): Boolean =
+        cleanMessage(text, packageName, isGroup = isGroup).suppress
 
     /** Returns true when "skip empty notifications" is enabled and both sender and body are blank. */
     fun shouldSuppressEmptyContent(sender: String?, messageText: String?): Boolean =
         isSkipEmptyNotificationsEnabled && sender.isNullOrBlank() && messageText.isNullOrBlank()
 
     /** Full NLP cleaning pass returning spoken text and suppression flag. */
-    fun cleanMessage(text: String?, packageName: String? = null, sender: String? = null): CleanedMessage {
+    fun cleanMessage(
+        text: String?,
+        packageName: String? = null,
+        sender: String? = null,
+        isGroup: Boolean = false,
+    ): CleanedMessage {
         var result = text?.trim().orEmpty()
         val category = resolveCategory(packageName)
         val messagingConfig = messagingPolishConfigFor(packageName)
@@ -234,6 +239,20 @@ object SmartContentCleaner {
         // 0. Universal OS lock screen privacy placeholder suppression (OBS-16)
         if (result.trim().equals("Sensitive notification content hidden", ignoreCase = true)) {
             return CleanedMessage("", suppress = true, skipHistory = false)
+        }
+
+        // 0b. WhatsApp media-only summary suppression (e.g. "📷 Sent 4 photos", "📷 Sent 3 photos, 1 video")
+        val mediaScopeMatches = (isGroup && messagingConfig.skipMediaInGroupChats) ||
+            (!isGroup && messagingConfig.skipMediaInNormalChats)
+        if (messagingConfig.skipMediaOnlyNotifications && mediaScopeMatches && isMediaOnlyNotification(result)) {
+            return CleanedMessage("", suppress = true, skipHistory = messagingConfig.hideSkippedMediaFromHistory)
+        }
+
+        // 0c. Teams call notifications ("Incoming call", "Group call") are already full-screen calls
+        if (packageName == "com.microsoft.teams" &&
+            (result.equals("Incoming call", ignoreCase = true) || result.equals("Group call", ignoreCase = true))
+        ) {
+            return CleanedMessage("", suppress = true, skipHistory = messagingConfig.hideNoisePhraseMatches)
         }
 
         // 1. Sync/background noise suppression (checking body, sender, or both):
@@ -301,6 +320,9 @@ object SmartContentCleaner {
         if (isPronunciationDictionaryEnabled) {
             result = applyPronunciationRules(result, forSender = false)
         }
+
+        // 10b. Natural month+year reading (must run before digit-by-digit formatting turns "2026" into "2 0 2 6")
+        result = formatMonthYears(result)
 
         // 11. OTP & Phone digit-by-digit formatting (Item 9.2 A.3)
         if (isDigitFormattingEnabled) {
@@ -738,6 +760,29 @@ object SmartContentCleaner {
             chunk.toCharArray().joinToString(" ")
         }
     }
+
+    private fun formatMonthYears(input: String): String =
+        MONTH_YEAR_REGEX.replace(input) { match ->
+            val month = match.groupValues[1]
+            val year = match.groupValues[2]
+            "$month ${year.substring(0, 2)}, ${year.substring(2, 4)}"
+        }
+
+    private val MONTH_YEAR_REGEX = Regex(
+        "\\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\s+(20\\d{2})\\b",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private fun isMediaOnlyNotification(input: String): Boolean {
+        val trimmed = input.trim()
+        if (trimmed.isEmpty()) return false
+        return WHATSAPP_MEDIA_SUMMARY_REGEX.matches(trimmed)
+    }
+
+    private val WHATSAPP_MEDIA_SUMMARY_REGEX = Regex(
+        "^(?:[📷🎥🎵📄🎤🖼💟👾]\\s*)?Sent\\s+(?:a|an|\\d+)\\s+(?:photo|video|audio|document|sticker|GIF)s?(?:,\\s*\\d+\\s+(?:photo|video|audio|document|sticker|GIF)s?)*$",
+        RegexOption.IGNORE_CASE,
+    )
 
     private fun collapseEmojiSpam(input: String): String =
         REPEATED_EMOJI_PATTERN.matcher(input).replaceAll("multiple emojis")

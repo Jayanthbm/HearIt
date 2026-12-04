@@ -83,10 +83,17 @@ object HistoryRecorderPolicy {
         val isQueuedLifecycleTransition = existingEntryStatus == HistoryStatus.QUEUED &&
             (status == HistoryStatus.ANNOUNCED || status == HistoryStatus.INTERRUPTED || status == HistoryStatus.SKIPPED || status == HistoryStatus.QUEUED)
 
-        return if (isQueuedLifecycleTransition || (existingEntryForSameKey && existingEntryContentIdentical)) {
-            HistoryRecordAction.ReplaceExisting(entry)
-        } else {
-            HistoryRecordAction.Insert(entry)
+        val isIdenticalDuplicateSkip = existingEntryForSameKey &&
+            existingEntryContentIdentical &&
+            existingEntryStatus != HistoryStatus.QUEUED &&
+            status == HistoryStatus.SKIPPED &&
+            reason == SkipReason.DUPLICATE_UPDATE
+
+        return when {
+            isIdenticalDuplicateSkip -> HistoryRecordAction.Discard
+            isQueuedLifecycleTransition || (existingEntryForSameKey && existingEntryContentIdentical) ->
+                HistoryRecordAction.ReplaceExisting(entry)
+            else -> HistoryRecordAction.Insert(entry)
         }
     }
 }

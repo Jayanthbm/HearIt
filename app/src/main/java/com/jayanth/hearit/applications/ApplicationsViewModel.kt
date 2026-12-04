@@ -647,9 +647,6 @@ class ApplicationsViewModel @Inject constructor(
         updateSelected { settings, packageName ->
             AppSettingsEditor.removeMessagingMediaMapping(settings, packageName, match)
         }
-        viewModelScope.launch {
-            _userMessage.emit("Replacement deleted")
-        }
     }
 
     fun onAddFilter(keyword: String, mode: KeywordMatchMode, isSender: Boolean = false) {
@@ -715,6 +712,24 @@ class ApplicationsViewModel @Inject constructor(
     ) {
         updateSelected { settings, packageName ->
             AppSettingsEditor.setAnnouncementOrder(settings, packageName, normalOrder, groupOrder, groupSenderMaxWords)
+        }
+    }
+
+    fun onSetSkipMediaOnlyNotifications(skip: Boolean) {
+        updateSelected { settings, packageName ->
+            AppSettingsEditor.setSkipMediaOnlyNotifications(settings, packageName, skip)
+        }
+    }
+
+    fun onSetHideSkippedMediaFromHistory(hide: Boolean) {
+        updateSelected { settings, packageName ->
+            AppSettingsEditor.setHideSkippedMediaFromHistory(settings, packageName, hide)
+        }
+    }
+
+    fun onSetSkipMediaScope(normalChats: Boolean, groupChats: Boolean) {
+        updateSelected { settings, packageName ->
+            AppSettingsEditor.setSkipMediaScope(settings, packageName, normalChats, groupChats)
         }
     }
 

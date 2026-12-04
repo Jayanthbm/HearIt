@@ -97,6 +97,36 @@ object AppSettingsEditor {
         )
     }
 
+    fun setSkipMediaOnlyNotifications(
+        settings: HearItSettings,
+        packageName: String,
+        skip: Boolean,
+    ): HearItSettings = updateOverride(settings, packageName) { override ->
+        override.copy(messagingPolish = override.messagingPolish.copy(skipMediaOnlyNotifications = skip))
+    }
+
+    fun setHideSkippedMediaFromHistory(
+        settings: HearItSettings,
+        packageName: String,
+        hide: Boolean,
+    ): HearItSettings = updateOverride(settings, packageName) { override ->
+        override.copy(messagingPolish = override.messagingPolish.copy(hideSkippedMediaFromHistory = hide))
+    }
+
+    fun setSkipMediaScope(
+        settings: HearItSettings,
+        packageName: String,
+        normalChats: Boolean,
+        groupChats: Boolean,
+    ): HearItSettings = updateOverride(settings, packageName) { override ->
+        override.copy(
+            messagingPolish = override.messagingPolish.copy(
+                skipMediaInNormalChats = normalChats,
+                skipMediaInGroupChats = groupChats,
+            ),
+        )
+    }
+
     /** Sets or clears per-app OTP/verification-code skip override (null = inherit global). */
     fun setSkipOtp(
         settings: HearItSettings,
@@ -526,7 +556,10 @@ object AppSettingsEditor {
         packageName: String,
     ): HearItSettings = updateOverride(settings, packageName) { override ->
         val defaults = IntelligencePresets.defaultReplacementsFor(packageName)
-        override.copy(messagingPolish = override.messagingPolish.copy(mediaMappings = defaults))
+        val existingMatches = override.messagingPolish.mediaMappings.map { it.match.lowercase() }.toSet()
+        val toAdd = defaults.filterNot { existingMatches.contains(it.match.lowercase()) }
+        val merged = override.messagingPolish.mediaMappings + toAdd
+        override.copy(messagingPolish = override.messagingPolish.copy(mediaMappings = merged))
     }
 
     fun importMediaMappings(

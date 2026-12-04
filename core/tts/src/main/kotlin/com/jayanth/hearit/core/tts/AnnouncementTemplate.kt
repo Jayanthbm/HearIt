@@ -99,7 +99,7 @@ object AnnouncementTemplate {
         }
 
         val activeSnapshots = snapshots.filterNot { snapshot ->
-            SmartContentCleaner.shouldSuppress(snapshot.messageText, packageName)
+            SmartContentCleaner.shouldSuppress(snapshot.messageText, packageName, isGroup = snapshot.isGroup)
         }
         if (activeSnapshots.isEmpty()) {
             return BuiltAnnouncement(emptyList(), format.pauseBetweenSectionsMillis, isCritical = isCritical)
@@ -138,9 +138,11 @@ object AnnouncementTemplate {
         val prepared = activeSnapshots.map { snapshot ->
             val resolved = resolveGroupAndContent(snapshot, category)
             val sender = SmartContentCleaner.cleanSender(resolved.sender, packageName) ?: resolved.sender
-            val message = SmartContentCleaner.cleanMessage(resolved.messageText, packageName).text
+            val groupTitle = resolved.groupTitle?.let { SmartContentCleaner.cleanSender(it, packageName) ?: it }
+            val rawMsg = SmartContentCleaner.cleanMessage(resolved.messageText, packageName, isGroup = snapshot.isGroup).text
+            val message = normalizePackageActionBody(packageName, rawMsg)
             val delayedMins = delayedMinutesByKey[snapshot.key]?.coerceAtLeast(1L)
-            PreparedItem(snapshot, sender, resolved.groupTitle, message, delayedMins)
+            PreparedItem(snapshot, sender, groupTitle, message, delayedMins)
         }
 
         // Group consecutive same-sender bursts if enabled (#20), or emit flat if disabled
@@ -209,7 +211,8 @@ object AnnouncementTemplate {
                 first.senderSubject
             }
 
-            val isActionPhrase = isActionPhraseSender(packageName, first.sender)
+            val isActionPhrase = isActionPhraseSender(packageName, first.sender) ||
+                isActionBodyPrefix(packageName, first.message)
 
             if (order == AnnouncementOrder.MEMBER_BODY_GROUP &&
                 isGroup &&
@@ -394,6 +397,46 @@ object AnnouncementTemplate {
         if (packageName != "com.microsoft.teams" || sender.isBlank()) return false
         return TEAMS_ACTION_SENDER_REGEX.containsMatchIn(sender.trim())
     }
+
+    private fun normalizePackageActionBody(packageName: String, message: String): String {
+        if (message.isBlank()) return message
+        val trimmed = message.trim()
+        return when (packageName) {
+            "com.microsoft.teams" -> when {
+                trimmed.equals("📷 Image", ignoreCase = true) || trimmed.equals("Image", ignoreCase = true) ->
+                    "shared an Image"
+                trimmed.equals("🎥 Video", ignoreCase = true) || trimmed.equals("Video", ignoreCase = true) ->
+                    "shared a Video"
+                trimmed.startsWith("curl ", ignoreCase = true) ->
+                    "shared a curl command"
+                else -> message
+            }
+            "com.whatsapp" -> {
+                val match = WHATSAPP_MEDIA_ACTION_REGEX.matchEntire(trimmed)
+                if (match != null) match.groupValues[1] else message
+            }
+            else -> message
+        }
+    }
+
+    private fun isActionBodyPrefix(packageName: String, message: String): Boolean {
+        if (message.isBlank()) return false
+        val trimmed = message.trimStart()
+        return when (packageName) {
+            "com.whatsapp" -> trimmed.startsWith("Voted in:", ignoreCase = true) ||
+                trimmed.startsWith("Reacted ", ignoreCase = true) ||
+                WHATSAPP_MEDIA_ACTION_REGEX.matches(trimmed)
+            "com.microsoft.teams" -> trimmed == "shared an Image" ||
+                trimmed == "shared a Video" ||
+                trimmed == "shared a curl command"
+            else -> false
+        }
+    }
+
+    private val WHATSAPP_MEDIA_ACTION_REGEX = Regex(
+        "^(?:[📷🎥🎵📄🎤🖼💟👾]\\s*)?(Sent\\s+(?:a|an|\\d+)\\s+(?:sticker|GIF|photo|video|audio|document)s?(?:,\\s*\\d+\\s+(?:photo|video|audio|document|sticker|GIF)s?)*)$",
+        RegexOption.IGNORE_CASE,
+    )
 
     private val TEAMS_ACTION_SENDER_REGEX =
         Regex("\\b(reacted to your message|mentioned you|replied to (?:you|your message))$", RegexOption.IGNORE_CASE)
